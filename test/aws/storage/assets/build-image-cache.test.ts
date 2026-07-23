@@ -102,20 +102,21 @@ describe("build cache", () => {
 
   test("manifest does not contain options when not specified", () => {
     // WHEN
-    new DockerImageAsset(stack, "DockerImage6", {
+    const asset = new DockerImageAsset(stack, "DockerImage6", {
       directory: demoImagePath,
     });
 
     // THEN
     const template = new Template(stack);
     // expect(Object.keys(manifest.dockerImages ?? {}).length).toBe(1);
+    // NOTE: Asset hash changed after migrating to CDKTN's AssetStaging with SHA256 hashing
     template.expect.toHaveResourceWithProperties(dockerImage.Image, {
       build: {
         builder: "default",
-        context: "assets/DockerAsset/B669A3A1368C45CEBA0CD287F2229239",
+        context: `assets/DockerAsset/${asset.assetHash}`,
       },
       triggers: {
-        dir_sha1: "B669A3A1368C45CEBA0CD287F2229239",
+        dir_sha1: asset.assetHash,
       },
     });
     // expect(
