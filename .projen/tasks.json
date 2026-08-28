@@ -365,6 +365,7 @@
             "@aws-cdk/region-info",
             "@cdktn/provider-archive",
             "@cdktn/provider-aws",
+            "@cdktn/provider-cfncompat",
             "@cdktn/provider-cloudinit",
             "@cdktn/provider-docker",
             "@cdktn/provider-time",

@@ -7,6 +7,7 @@ import {
 } from "projen";
 import {
   AwsProviderStructBuilder,
+  CfncompatProviderStructBuilder,
   LambdaFunctionVpcConfigStructBuilder,
   S3BucketWebsiteConfigurationConfigStructBuilder,
   S3BucketCorsConfigurationConfigStructBuilder,
@@ -94,6 +95,7 @@ const project = new cdk.JsiiProject({
     "@cdktn/provider-aws@^26.0.0",
     "@cdktn/provider-time@^15.0.0",
     "@cdktn/provider-archive@^15.0.0",
+    "@cdktn/provider-cfncompat@^2.0.0",
     "@cdktn/provider-tls@^15.0.0",
     "@cdktn/provider-cloudinit@^15.0.0",
     "@cdktn/provider-docker@^17.0.0",
@@ -106,6 +108,7 @@ const project = new cdk.JsiiProject({
     "@cdktn/provider-aws@26.0.0",
     "@cdktn/provider-time@15.0.0",
     "@cdktn/provider-archive@15.0.0",
+    "@cdktn/provider-cfncompat@2.0.0",
     "@cdktn/provider-tls@15.0.0",
     "@cdktn/provider-cloudinit@15.0.0",
     "@cdktn/provider-docker@17.0.0",
@@ -266,6 +269,7 @@ new TextFile(project, ".nvmrc", {
 project.npmrc?.addConfig("node-linker", "hoisted");
 
 new AwsProviderStructBuilder(project);
+new CfncompatProviderStructBuilder(project);
 new PolicyDocumentStatementStructBuilder(project);
 new PolicyDocumentConfigStructBuilder(project);
 new LambdaFunctionVpcConfigStructBuilder(project);
