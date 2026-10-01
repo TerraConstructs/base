@@ -103,6 +103,10 @@ const project = new cdk.JsiiProject({
     "@aws-cdk/cloud-assembly-schema@^55.0.0",
     "@aws-cdk/region-info@^2.278.0",
   ],
+  // src/bundling.ts's public API (DockerImage, BundlingOptions, etc.)
+  // references these packages' types directly, so jsii requires them
+  // declared as a real "dependency" (not devDependency).
+  deps: ["@cdktn/bundler-docker@^0.1.0", "@cdktn/bundler-local@^0.1.0"],
   devDeps: [
     "cdktn@0.25.0",
     "@cdktn/provider-aws@26.0.0",
@@ -132,7 +136,6 @@ const project = new cdk.JsiiProject({
     "ignore@^7.0.6",
     "minimatch@^10.2.6",
   ],
-  // deps: ["@balena/dockerignore@^1.0.2", "ignore@^7.0.6"],
 
   workflowNodeVersion,
   workflowBootstrapSteps,
@@ -260,6 +263,7 @@ project.testTask.updateStep(0, {
 
 project.package.addField("packageManager", `pnpm@${pnpmVersion}`); // silence COREPACK_ENABLE_AUTO_PIN warning
 project.package.addEngine("node", nodeVersion);
+
 new TextFile(project, ".nvmrc", {
   lines: [workflowNodeVersion],
 });

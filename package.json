@@ -87,6 +87,8 @@
   },
   "dependencies": {
     "@balena/dockerignore": "^1.0.2",
+    "@cdktn/bundler-docker": "^0.1.0",
+    "@cdktn/bundler-local": "^0.1.0",
     "change-case": "^5.4.4",
     "ignore": "^7.0.6",
     "mime-types": "^2.1.35",
