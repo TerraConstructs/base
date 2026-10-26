@@ -279,9 +279,10 @@ new S3BucketLifecycleConfigurationRuleStructBuilder(project);
 new LbListenerConfigStructBuilder(project);
 new LbTargetGroupAttachmentConfigStructBuilder(project);
 
-// Copy non-TypeScript resource files (e.g., .vtl templates) to lib/ after compilation
+// Copy non-TypeScript resource files (.vtl templates, .py Lambda handlers, Dockerfiles) to lib/
+// after compilation. The -o alternatives must be grouped, or -type f/-exec bind to the last one only.
 project.compileTask.exec(
-  'find src -type f \\( -name "*.vtl" -or -name "Dockerfile" \\) -exec sh -c \'mkdir -p "lib/$(dirname "${1#src/}")" && cp "$1" "lib/${1#src/}"\' _ {} \\;',
+  'find src -type f \\( -name "*.vtl" -or -name "*.py" -or -name "Dockerfile" \\) -exec sh -c \'mkdir -p "lib/$(dirname "${1#src/}")" && cp "$1" "lib/${1#src/}"\' _ {} \\;',
   // projen >=0.104 defaults to its built-in cross-platform shell, which does
   // not pass find's escaped `\;` terminator through; run this one via /bin/sh.
   { shell: TaskShell.system() },
