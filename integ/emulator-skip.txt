@@ -17,7 +17,6 @@ compute ecs.sd-awsvpc-nw # emulator: no container instance registers with the EC
 compute event-source-s3 # emulator: S3 Control host has the account-ID prefix, see .agents/issues/aws-emulator/01-s3control-account-id-host-prefix.md
 compute event-source-sqs # emulator: Lambda log message is not plain JSON; not confirmed against AWS, see .agents/issues/aws-emulator/README.md
 compute event-source-sqs-filtered # emulator: Lambda log message is not plain JSON; not confirmed against AWS, see .agents/issues/aws-emulator/README.md
-compute instance # emulator: test pings a public IP and EC2 instances do not run, see .agents/issues/aws-emulator/README.md
 compute instance-public # emulator: test pings a public IP and EC2 instances do not run, see .agents/issues/aws-emulator/README.md
 compute machine-image # test: AMI id is not known to the emulator, which removes the SSM parameter; see .agents/issues/aws-emulator/README.md
 compute nodejs-function-url # emulator: function URL port is not published in Docker, see .agents/issues/aws-emulator/06-resource-listener-ports-unreachable-in-docker.md
