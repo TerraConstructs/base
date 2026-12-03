@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sns/types"
 	terratestaws "github.com/gruntwork-io/terratest/modules/aws"
 	loggers "github.com/gruntwork-io/terratest/modules/logger"
+	"github.com/gruntwork-io/terratest/modules/retry"
 	"github.com/gruntwork-io/terratest/modules/terraform"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -261,18 +262,29 @@ func validateRuleSns(t *testing.T, tfDir, awsRegion string) {
 		t.Run(name, func(t *testing.T) {
 			queueUrl := util.LoadOutputAttribute(t, opts, strings.ReplaceAll(name, "-", "_")+"_queue", "url")
 			detail := fmt.Sprintf(`{"case":"%s"}`, name)
-			util.PutEvents(t, awsRegion, []ebtypes.PutEventsRequestEntry{
-				{
-					Detail:     aws.String(detail),
-					DetailType: aws.String("tcons-integ-sns-target-" + name),
-					Source:     aws.String("tcons-integ"),
-				},
-			})
 
-			msg := util.WaitForQueueMessage(t, awsRegion, queueUrl, 20)
-			require.NoError(t, msg.Error, "Expected to receive the event from the topic")
-			assert.JSONEq(t, detail, msg.MessageBody)
-			terratestaws.DeleteMessageFromQueue(t, awsRegion, queueUrl, msg.ReceiptHandle)
+			// A new rule, events role and topic policy take time to propagate, and
+			// EventBridge does not retry permission errors (the event goes to the
+			// DLQ), so put the event again until it is delivered.
+			body := retry.DoWithRetry(t, "put event and receive it from the queue", 6, 0, func() (string, error) {
+				err := util.PutEventsE(t, awsRegion, []ebtypes.PutEventsRequestEntry{
+					{
+						Detail:     aws.String(detail),
+						DetailType: aws.String("tcons-integ-sns-target-" + name),
+						Source:     aws.String("tcons-integ"),
+					},
+				})
+				if err != nil {
+					return "", err
+				}
+				msg := util.WaitForQueueMessage(t, awsRegion, queueUrl, 20)
+				if msg.Error != nil {
+					return "", msg.Error
+				}
+				terratestaws.DeleteMessageFromQueue(t, awsRegion, queueUrl, msg.ReceiptHandle)
+				return msg.MessageBody, nil
+			})
+			assert.JSONEq(t, detail, body)
 		})
 	}
 }

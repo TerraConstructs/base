@@ -6,6 +6,7 @@ import {
   dataAwsIamPolicyDocument,
   iamRole,
   iamRolePolicy,
+  kmsKey,
   snsTopicPolicy,
   sqsQueuePolicy,
 } from "@cdktn/provider-aws";
@@ -38,17 +39,18 @@ const eventsAssumeRolePolicy = {
 };
 
 /**
- * TerraConstructs: the topic policy statement for a rule. Upstream grants
- * `sns:Publish` once (Sid "0", no condition), TerraConstructs adds one
- * statement per rule, scoped with aws:SourceArn.
+ * TERRACONSTRUCTS DEVIATION: the topic policy statement for a rule. Upstream
+ * grants `sns:Publish` once (Sid "0", no condition), TerraConstructs adds one
+ * statement per rule, scoped with aws:SourceArn (sids assigned by TopicPolicy).
  */
 function topicPolicyStatement(
   stack: AwsStack,
   topic: notify.ITopic,
   rule: notify.IRule,
+  sid = "0",
 ) {
   return {
-    sid: `AllowEventRule${AwsStack.uniqueId(rule.node)}`,
+    sid,
     actions: ["sns:Publish"],
     condition: [
       {
@@ -61,6 +63,22 @@ function topicPolicyStatement(
     principals: eventsPrincipal,
     resources: [stack.resolve(topic.topicArn)],
   };
+}
+
+/** statements of the key policy of the (sole) KMS key in the stack */
+function keyPolicyStatements(stack: AwsStack): any[] {
+  const [key] = Object.values(
+    Template.resourceObjects(stack, kmsKey.KmsKey),
+  ) as any[];
+  const docId = /^\$\{data\.aws_iam_policy_document\.(.+)\.json\}$/.exec(
+    key.policy,
+  )![1];
+  return (
+    Template.dataSourceObjects(
+      stack,
+      dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    ) as any
+  )[docId].statement;
 }
 
 /** the role created by `authorizeUsingRole` (singletonEventRole) */
@@ -149,9 +167,10 @@ test("sns topic as an event rule target", () => {
   // Template.fromStack(stack).resourceCountIs('AWS::IAM::Role', 0); // no role created if not specified
 });
 
-// TerraConstructs: upstream expects a single policy statement (deduplicated).
-// The statement here is scoped to each rule with aws:SourceArn, so there is
-// one statement (with a unique sid) per rule in the single topic policy.
+// TERRACONSTRUCTS DEVIATION: upstream expects a single policy statement
+// (deduplicated). The statement here is scoped to each rule with
+// aws:SourceArn, so there is one statement (sid "0".."4") per rule in the
+// single topic policy.
 test("multiple uses of a topic as a target results in a single policy statement", () => {
   // GIVEN
   const stack = new AwsStack();
@@ -172,7 +191,9 @@ test("multiple uses of a topic as a target results in a single policy statement"
   Template.synth(stack).toHaveDataSourceWithProperties(
     dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
     {
-      statement: rules.map((rule) => topicPolicyStatement(stack, topic, rule)),
+      statement: rules.map((rule, i) =>
+        topicPolicyStatement(stack, topic, rule, `${i}`),
+      ),
     },
   );
   // OLD CFN:
@@ -641,9 +662,31 @@ test("one target with a role and one without", () => {
   // });
 });
 
-// TerraConstructs: tests below are not in upstream.
+// TERRACONSTRUCTS-SPECIFIC: tests below have no upstream counterpart. They
+// cover the TerraConstructs deviations (aws:SourceArn scoping, KMS key policy)
+// and target options that upstream only tests on other targets.
+describe("TerraConstructs-specific", () => {
+  test("same rule targeting a topic twice results in a single policy statement", () => {
+    // GIVEN
+    const stack = new AwsStack();
+    const topic = new notify.Topic(stack, "MyTopic");
+    const rule = new notify.Rule(stack, "MyRule", {
+      schedule: notify.Schedule.rate(Duration.hours(1)),
+    });
 
-describe("TerraConstructs", () => {
+    // WHEN
+    rule.addTarget(new targets.SnsTopic(topic));
+    rule.addTarget(new targets.SnsTopic(topic));
+
+    // THEN
+    Template.synth(stack).toHaveDataSourceWithProperties(
+      dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+      {
+        statement: [topicPolicyStatement(stack, topic, rule)],
+      },
+    );
+  });
+
   test("with a custom message", () => {
     // GIVEN
     const stack = new AwsStack();
@@ -741,25 +784,19 @@ describe("TerraConstructs", () => {
     rule.addTarget(new targets.SnsTopic(topic));
 
     // THEN
-    Template.synth(stack).toHaveDataSourceWithProperties(
-      dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
-      {
-        statement: expect.arrayContaining([
-          expect.objectContaining({
-            actions: ["kms:Decrypt", "kms:GenerateDataKey*"],
-            condition: [
-              {
-                test: "StringEquals",
-                values: [stack.resolve(stack.account)],
-                variable: "aws:SourceAccount",
-              },
-            ],
-            effect: "Allow",
-            principals: eventsPrincipal,
-          }),
-        ]),
-      },
-    );
+    expect(keyPolicyStatements(stack)).toContainEqual({
+      actions: ["kms:Decrypt", "kms:GenerateDataKey*"],
+      condition: [
+        {
+          test: "ArnEquals",
+          values: [stack.resolve(rule.ruleArn)],
+          variable: "aws:SourceArn",
+        },
+      ],
+      effect: "Allow",
+      principals: eventsPrincipal,
+      resources: ["*"],
+    });
   });
 
   test("encrypted topic with authorizeUsingRole grants the key to the role", () => {
@@ -779,15 +816,26 @@ describe("TerraConstructs", () => {
     Template.synth(stack).toHaveDataSourceWithProperties(
       dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
       {
-        statement: expect.arrayContaining([
-          expect.objectContaining({
+        statement: [
+          {
+            actions: ["sns:Publish"],
+            effect: "Allow",
+            resources: [stack.resolve(topic.topicArn)],
+          },
+          {
             actions: ["kms:Decrypt", "kms:GenerateDataKey*"],
             effect: "Allow",
             resources: [stack.resolve(key.keyArn)],
-          }),
-        ]),
+          },
+        ],
       },
     );
+    // the events service principal is not added to the key policy
+    expect(
+      keyPolicyStatements(stack).filter((st: any) =>
+        st.actions.includes("kms:Decrypt"),
+      ),
+    ).toHaveLength(0);
   });
 
   test("imported topic adds no topic policy", () => {

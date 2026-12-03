@@ -8,7 +8,6 @@ import {
   singletonEventRole,
 } from "./util";
 import { ValidationError } from "../../../errors";
-import { AwsStack } from "../../aws-stack";
 import * as iam from "../../iam";
 
 /**
@@ -40,6 +39,11 @@ export interface SnsTopicProps extends TargetBaseProps {
 /**
  * Use an SNS topic as a target for Amazon EventBridge rules.
  * If the topic is imported the required permissions to publish to that topic need to be set manually.
+ *
+ * TERRACONSTRUCTS DEVIATION: without role authorization, the topic policy (and
+ * the key policy of an encrypted topic) references the rule ARN, so a topic
+ * in another stack depends on the rule's stack. If the topic key is imported,
+ * its key policy must allow EventBridge manually.
  *
  * @example
  *   /// fixture=withRepoAndTopic
@@ -74,19 +78,14 @@ export class SnsTopic implements notify.IRuleTarget {
           _rule,
         );
       }
-      // TerraConstructs: upstream calls
-      // `this.topic.grantPublish(new iam.ServicePrincipal("events.amazonaws.com"))`,
-      // a single statement without condition (deduplicated across rules).
-      // Here the statement is scoped to the rule with aws:SourceArn, so it
-      // needs a unique sid per rule (https://github.com/TerraConstructs/base/issues/187).
-      this.topic.addToResourcePolicy(
-        new iam.PolicyStatement({
-          sid: `AllowEventRule${AwsStack.uniqueId(_rule.node)}`,
-          principals: [new iam.ServicePrincipal("events.amazonaws.com")],
-          effect: iam.Effect.ALLOW,
-          actions: ["sns:Publish"],
-          resources: [this.topic.topicArn],
-          condition: [
+      // deduplicated automatically
+      // TERRACONSTRUCTS DEVIATION: upstream grants the events principal without
+      // condition. Scope it to the rule with aws:SourceArn (like SqsQueue), so
+      // there is one statement per rule (sids are assigned by TopicPolicy).
+      // https://github.com/TerraConstructs/base/issues/187
+      this.topic.grantPublish(
+        new iam.ServicePrincipal("events.amazonaws.com", {
+          conditions: [
             {
               test: "ArnEquals",
               variable: "aws:SourceArn",
@@ -94,23 +93,6 @@ export class SnsTopic implements notify.IRuleTarget {
             },
           ],
         }),
-      );
-      // TerraConstructs: grantPublish also grants the topic key, so do the
-      // same for the service principal. Restrict to the account only (like
-      // the SqsQueue target) to keep the key policy free of rule references.
-      // https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html#compatibility-with-aws-services
-      this.topic.masterKey?.grant(
-        new iam.ServicePrincipal("events.amazonaws.com", {
-          conditions: [
-            {
-              test: "StringEquals",
-              variable: "aws:SourceAccount",
-              values: [_rule.env.account],
-            },
-          ],
-        }),
-        "kms:Decrypt",
-        "kms:GenerateDataKey*",
       );
     }
 

@@ -9,7 +9,7 @@
 // - custom-role: a custom role is passed to the target
 // - role-enabled: authorizeUsingRole creates the events role
 //
-// Divergence from upstream: the rules match a custom event pattern instead of
+// TERRACONSTRUCTS DEVIATION: the rules match a custom event pattern instead of
 // running every minute, so terratest can put an event and assert that it is
 // delivered (upstream only deploys). The target also sets the input to
 // `$.detail`, and the subscription uses raw message delivery, so the queue

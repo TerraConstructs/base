@@ -2,7 +2,9 @@ package aws
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/eventbridge"
 	"github.com/aws/aws-sdk-go-v2/service/eventbridge/types"
 	"github.com/stretchr/testify/require"
@@ -24,10 +26,21 @@ func PutEventsE(t testing.TestingT, region string, entries []types.PutEventsRequ
 		return err
 	}
 
-	_, err = client.PutEvents(context.Background(), &eventbridge.PutEventsInput{
+	out, err := client.PutEvents(context.Background(), &eventbridge.PutEventsInput{
 		Entries: entries,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	if out.FailedEntryCount > 0 {
+		for _, entry := range out.Entries {
+			if entry.ErrorCode != nil {
+				return fmt.Errorf("PutEvents failed for %d entries: %s: %s", out.FailedEntryCount, aws.ToString(entry.ErrorCode), aws.ToString(entry.ErrorMessage))
+			}
+		}
+		return fmt.Errorf("PutEvents failed for %d entries", out.FailedEntryCount)
+	}
+	return nil
 }
 
 // NewEventBridgeClient creates an RDS client.
