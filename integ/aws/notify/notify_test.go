@@ -258,7 +258,7 @@ func validateRuleSns(t *testing.T, tfDir, awsRegion string) {
 	// One rule, topic and queue for each authorization path (see apps/rule-sns.ts).
 	// The rule publishes only "$.detail" to the topic, and the subscription
 	// uses raw message delivery, so the queue receives the detail as is.
-	for _, name := range []string{"policy", "custom-role", "role-enabled"} {
+	for _, name := range []string{"policy", "custom-role", "role-enabled", "encrypted"} {
 		t.Run(name, func(t *testing.T) {
 			queueUrl := util.LoadOutputAttribute(t, opts, strings.ReplaceAll(name, "-", "_")+"_queue", "url")
 			detail := fmt.Sprintf(`{"case":"%s"}`, name)

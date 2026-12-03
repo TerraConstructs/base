@@ -8,6 +8,8 @@
 // - policy: topic resource policy (default)
 // - custom-role: a custom role is passed to the target
 // - role-enabled: authorizeUsingRole creates the events role
+// - encrypted (TERRACONSTRUCTS-SPECIFIC): topic policy on a KMS encrypted topic,
+//   the key policy must allow EventBridge without source conditions
 //
 // TERRACONSTRUCTS DEVIATION: the rules match a custom event pattern instead of
 // running every minute, so terratest can put an event and assert that it is
@@ -16,7 +18,7 @@
 // receives the event detail as is.
 import { App, LocalBackend } from "cdktn";
 import { Construct } from "constructs";
-import { aws } from "../../../../src";
+import { aws, Duration } from "../../../../src";
 
 const environmentName = process.env.ENVIRONMENT_NAME ?? "test";
 const region = process.env.AWS_REGION ?? "us-east-1";
@@ -40,6 +42,12 @@ class RuleToSnsStack extends aws.AwsStack {
 
     // integ.sns-event-rule-target-role-enabled.ts
     this.addCase("role-enabled", { authorizeUsingRole: true });
+
+    // TERRACONSTRUCTS-SPECIFIC: EventBridge to an encrypted topic
+    const masterKey = new aws.encryption.Key(this, "Key", {
+      pendingWindow: Duration.days(7),
+    });
+    this.addCase("encrypted", {}, masterKey);
   }
 
   private addCase(
@@ -48,9 +56,10 @@ class RuleToSnsStack extends aws.AwsStack {
       aws.notify.targets.SnsTopicProps,
       "role" | "authorizeUsingRole"
     >,
+    masterKey?: aws.encryption.IKey,
   ) {
     const scope = new Construct(this, name);
-    const topic = new aws.notify.Topic(scope, "MyTopic");
+    const topic = new aws.notify.Topic(scope, "MyTopic", { masterKey });
     const queue = new aws.notify.Queue(scope, "MyQueue", {
       registerOutputs: true,
       outputName: `${name.replace(/-/g, "_")}_queue`,
