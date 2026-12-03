@@ -784,19 +784,25 @@ describe("TerraConstructs-specific", () => {
     rule.addTarget(new targets.SnsTopic(topic));
 
     // THEN
+    // the topic policy is scoped to the rule
+    Template.synth(stack).toHaveDataSourceWithProperties(
+      dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+      {
+        statement: [topicPolicyStatement(stack, topic, rule)],
+      },
+    );
+    // the key grant has no source conditions: they are not supported for
+    // EventBridge-to-encrypted topics
+    // https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html#compatibility-with-aws-services
     expect(keyPolicyStatements(stack)).toContainEqual({
       actions: ["kms:Decrypt", "kms:GenerateDataKey*"],
-      condition: [
-        {
-          test: "ArnEquals",
-          values: [stack.resolve(rule.ruleArn)],
-          variable: "aws:SourceArn",
-        },
-      ],
       effect: "Allow",
       principals: eventsPrincipal,
       resources: ["*"],
     });
+    expect(
+      keyPolicyStatements(stack).filter((st: any) => st.condition),
+    ).toHaveLength(0);
   });
 
   test("encrypted topic with authorizeUsingRole grants the key to the role", () => {
