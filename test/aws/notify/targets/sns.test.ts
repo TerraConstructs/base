@@ -1,41 +1,81 @@
 // https://github.com/aws/aws-cdk/blob/v2.233.0/packages/aws-cdk-lib/aws-events-targets/test/sns/sns.test.ts
 
 import {
+  cloudwatchEventRule,
   cloudwatchEventTarget,
   dataAwsIamPolicyDocument,
+  iamRole,
+  iamRolePolicy,
   snsTopicPolicy,
   sqsQueuePolicy,
 } from "@cdktn/provider-aws";
 import "cdktn/lib/testing/adapters/jest";
 import { AwsStack } from "../../../../src/aws/aws-stack";
 import * as encryption from "../../../../src/aws/encryption";
+import * as iam from "../../../../src/aws/iam";
 import * as notify from "../../../../src/aws/notify";
 import * as targets from "../../../../src/aws/notify/targets";
 import { Duration } from "../../../../src/duration";
 import { Template } from "../../../assertions";
 
-function publishStatement(ruleArn: string, sid: string) {
+const eventsPrincipal = [
+  {
+    identifiers: [
+      "${data.aws_service_principal.aws_svcp_default_region_events.name}",
+    ],
+    type: "Service",
+  },
+];
+
+const eventsAssumeRolePolicy = {
+  statement: [
+    {
+      actions: ["sts:AssumeRole"],
+      effect: "Allow",
+      principals: eventsPrincipal,
+    },
+  ],
+};
+
+/**
+ * TerraConstructs: the topic policy statement for a rule. Upstream grants
+ * `sns:Publish` once (Sid "0", no condition), TerraConstructs adds one
+ * statement per rule, scoped with aws:SourceArn.
+ */
+function topicPolicyStatement(
+  stack: AwsStack,
+  topic: notify.ITopic,
+  rule: notify.IRule,
+) {
   return {
+    sid: `AllowEventRule${AwsStack.uniqueId(rule.node)}`,
     actions: ["sns:Publish"],
     condition: [
       {
         test: "ArnEquals",
-        values: [ruleArn],
+        values: [stack.resolve(rule.ruleArn)],
         variable: "aws:SourceArn",
       },
     ],
     effect: "Allow",
-    principals: [
-      {
-        identifiers: [
-          "${data.aws_service_principal.aws_svcp_default_region_events.name}",
-        ],
-        type: "Service",
-      },
-    ],
-    resources: ["${aws_sns_topic.MyTopic_86869434.arn}"],
-    sid,
+    principals: eventsPrincipal,
+    resources: [stack.resolve(topic.topicArn)],
   };
+}
+
+/** the role created by `authorizeUsingRole` (singletonEventRole) */
+function eventsRole(rule: notify.Rule): iam.IRole {
+  return rule.node.findChild("EventsRole") as iam.IRole;
+}
+
+/** the event rule target with the given target id */
+function eventTarget(stack: AwsStack, targetId: string): any {
+  return Object.values(
+    Template.resourceObjects(
+      stack,
+      cloudwatchEventTarget.CloudwatchEventTarget,
+    ),
+  ).find((target: any) => target.target_id === targetId);
 }
 
 test("sns topic as an event rule target", () => {
@@ -51,65 +91,112 @@ test("sns topic as an event rule target", () => {
 
   // THEN
   const template = Template.synth(stack);
-  template.toHaveResourceWithProperties(
-    cloudwatchEventTarget.CloudwatchEventTarget,
-    {
-      arn: stack.resolve(topic.topicArn),
-      rule: "${aws_cloudwatch_event_rule.MyRule_A44AB831.name}",
-    },
-  );
   template.toHaveResourceWithProperties(snsTopicPolicy.SnsTopicPolicy, {
     arn: stack.resolve(topic.topicArn),
   });
   template.toHaveDataSourceWithProperties(
     dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
     {
-      statement: [
-        publishStatement(
-          "${aws_cloudwatch_event_rule.MyRule_A44AB831.arn}",
-          "AllowEventRuleMyRule",
-        ),
-      ],
+      statement: [topicPolicyStatement(stack, topic, rule)],
     },
   );
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::SNS::TopicPolicy', {
+  //   PolicyDocument: {
+  //     Statement: [
+  //       {
+  //         Sid: '0',
+  //         Action: 'sns:Publish',
+  //         Effect: 'Allow',
+  //         Principal: { Service: 'events.amazonaws.com' },
+  //         Resource: { Ref: 'MyTopic86869434' },
+  //       },
+  //     ],
+  //     Version: '2012-10-17',
+  //   },
+  //   Topics: [{ Ref: 'MyTopic86869434' }],
+  // });
+
+  template.toHaveResourceWithProperties(
+    cloudwatchEventRule.CloudwatchEventRule,
+    {
+      schedule_expression: "rate(1 hour)",
+      state: "ENABLED",
+    },
+  );
+  template.toHaveResourceWithProperties(
+    cloudwatchEventTarget.CloudwatchEventTarget,
+    {
+      arn: stack.resolve(topic.topicArn),
+      rule: stack.resolve(rule.ruleName),
+      target_id: "Target0",
+    },
+  );
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+  //   ScheduleExpression: 'rate(1 hour)',
+  //   State: 'ENABLED',
+  //   Targets: [
+  //     {
+  //       Arn: { Ref: 'MyTopic86869434' },
+  //       Id: 'Target0',
+  //     },
+  //   ],
+  // });
+
+  Template.resources(stack, iamRole.IamRole).toHaveLength(0); // no role created if not specified
+  // OLD CFN:
+  // Template.fromStack(stack).resourceCountIs('AWS::IAM::Role', 0); // no role created if not specified
 });
 
-test("multiple uses of a topic as a target results in a statement per rule", () => {
+// TerraConstructs: upstream expects a single policy statement (deduplicated).
+// The statement here is scoped to each rule with aws:SourceArn, so there is
+// one statement (with a unique sid) per rule in the single topic policy.
+test("multiple uses of a topic as a target results in a single policy statement", () => {
   // GIVEN
   const stack = new AwsStack();
   const topic = new notify.Topic(stack, "MyTopic");
+  const rules: notify.Rule[] = [];
 
   // WHEN
-  for (let i = 0; i < 2; ++i) {
+  for (let i = 0; i < 5; ++i) {
     const rule = new notify.Rule(stack, `Rule${i}`, {
       schedule: notify.Schedule.rate(Duration.hours(1)),
     });
     rule.addTarget(new targets.SnsTopic(topic));
+    rules.push(rule);
   }
 
   // THEN
-  const template = Template.synth(stack);
-  template.toHaveDataSourceWithProperties(
+  Template.resources(stack, snsTopicPolicy.SnsTopicPolicy).toHaveLength(1);
+  Template.synth(stack).toHaveDataSourceWithProperties(
     dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
     {
-      statement: [
-        publishStatement(
-          "${aws_cloudwatch_event_rule.Rule0_71281D88.arn}",
-          "AllowEventRuleRule0",
-        ),
-        publishStatement(
-          "${aws_cloudwatch_event_rule.Rule1_36483A30.arn}",
-          "AllowEventRuleRule1",
-        ),
-      ],
+      statement: rules.map((rule) => topicPolicyStatement(stack, topic, rule)),
     },
   );
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::SNS::TopicPolicy', {
+  //   PolicyDocument: {
+  //     Statement: [
+  //       {
+  //         Action: 'sns:Publish',
+  //         Effect: 'Allow',
+  //         Principal: { Service: 'events.amazonaws.com' },
+  //         Resource: { Ref: 'MyTopic86869434' },
+  //         Sid: '0',
+  //       },
+  //     ],
+  //     Version: '2012-10-17',
+  //   },
+  //   Topics: [{ Ref: 'MyTopic86869434' }],
+  // });
 });
 
-test("with a custom message", () => {
-  // GIVEN
+test("dead letter queue is configured correctly", () => {
   const stack = new AwsStack();
   const topic = new notify.Topic(stack, "MyTopic");
+  const deadLetterQueue = new notify.Queue(stack, "MyDeadLetterQueue");
   const rule = new notify.Rule(stack, "MyRule", {
     schedule: notify.Schedule.rate(Duration.hours(1)),
   });
@@ -117,37 +204,62 @@ test("with a custom message", () => {
   // WHEN
   rule.addTarget(
     new targets.SnsTopic(topic, {
-      message: notify.RuleTargetInput.fromText("Hello, world!"),
+      deadLetterQueue,
     }),
   );
 
-  // THEN
-  Template.synth(stack).toHaveResourceWithProperties(
+  const template = Template.synth(stack);
+  template.toHaveResourceWithProperties(
+    cloudwatchEventRule.CloudwatchEventRule,
+    {
+      schedule_expression: "rate(1 hour)",
+      state: "ENABLED",
+    },
+  );
+  template.toHaveResourceWithProperties(
     cloudwatchEventTarget.CloudwatchEventTarget,
     {
       arn: stack.resolve(topic.topicArn),
-      input: '"Hello, world!"',
+      target_id: "Target0",
+      dead_letter_config: {
+        arn: stack.resolve(deadLetterQueue.queueArn),
+      },
     },
   );
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+  //   ScheduleExpression: 'rate(1 hour)',
+  //   State: 'ENABLED',
+  //   Targets: [
+  //     {
+  //       Arn: { Ref: 'MyTopic86869434' },
+  //       Id: 'Target0',
+  //       DeadLetterConfig: {
+  //         Arn: {
+  //           'Fn::GetAtt': [
+  //             'MyDeadLetterQueueD997968A',
+  //             'Arn',
+  //           ],
+  //         },
+  //       },
+  //     },
+  //   ],
+  // });
 });
 
-test("specifying retry policy and dead letter queue", () => {
+test("role is explicitly passed", () => {
   // GIVEN
   const stack = new AwsStack();
   const topic = new notify.Topic(stack, "MyTopic");
-  const dlq = new notify.Queue(stack, "DeadLetterQueue");
   const rule = new notify.Rule(stack, "MyRule", {
     schedule: notify.Schedule.rate(Duration.hours(1)),
   });
+  const role = new iam.Role(stack, "MyRole", {
+    assumedBy: new iam.ServicePrincipal("events.amazonaws.com"),
+  });
 
   // WHEN
-  rule.addTarget(
-    new targets.SnsTopic(topic, {
-      deadLetterQueue: dlq,
-      maxEventAge: Duration.hours(2),
-      retryAttempts: 2,
-    }),
-  );
+  rule.addTarget(new targets.SnsTopic(topic, { role }));
 
   // THEN
   const template = Template.synth(stack);
@@ -155,112 +267,551 @@ test("specifying retry policy and dead letter queue", () => {
     cloudwatchEventTarget.CloudwatchEventTarget,
     {
       arn: stack.resolve(topic.topicArn),
-      dead_letter_config: {
-        arn: stack.resolve(dlq.queueArn),
-      },
-      retry_policy: {
-        maximum_event_age_in_seconds: 7200,
-        maximum_retry_attempts: 2,
-      },
+      target_id: "Target0",
+      role_arn: stack.resolve(role.roleArn),
     },
   );
-  template.toHaveResourceWithProperties(sqsQueuePolicy.SqsQueuePolicy, {
-    queue_url: stack.resolve(dlq.queueUrl),
-  });
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+  //   ScheduleExpression: 'rate(1 hour)',
+  //   State: 'ENABLED',
+  //   Targets: [
+  //     {
+  //       Arn: { Ref: 'MyTopic86869434' },
+  //       Id: 'Target0',
+  //       RoleArn: { 'Fn::GetAtt': ['MyRoleF48FFE04', 'Arn'] },
+  //     },
+  //   ],
+  // });
+
+  template.toHaveDataSourceWithProperties(
+    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    eventsAssumeRolePolicy,
+  );
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::IAM::Role', {
+  //   AssumeRolePolicyDocument: {
+  //     Statement: [{
+  //       Action: 'sts:AssumeRole',
+  //       Effect: 'Allow',
+  //       Principal: { Service: 'events.amazonaws.com' },
+  //     }],
+  //     Version: '2012-10-17',
+  //   },
+  // });
+
   template.toHaveDataSourceWithProperties(
     dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
     {
       statement: [
         {
-          actions: ["sqs:SendMessage"],
-          condition: [
-            {
-              test: "ArnEquals",
-              values: ["${aws_cloudwatch_event_rule.MyRule_A44AB831.arn}"],
-              variable: "aws:SourceArn",
-            },
-          ],
+          actions: ["sns:Publish"],
           effect: "Allow",
-          principals: [
-            {
-              identifiers: [
-                "${data.aws_service_principal.aws_svcp_default_region_events.name}",
-              ],
-              type: "Service",
-            },
-          ],
-          resources: [stack.resolve(dlq.queueArn)],
-          sid: "AllowEventRuleMyRule",
+          resources: [stack.resolve(topic.topicArn)],
         },
       ],
     },
   );
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::IAM::Policy', {
+  //   PolicyDocument: {
+  //     Statement: [{
+  //       Action: 'sns:Publish',
+  //       Effect: 'Allow',
+  //       Resource: { Ref: 'MyTopic86869434' },
+  //     }],
+  //   },
+  // });
+
+  Template.resources(stack, snsTopicPolicy.SnsTopicPolicy).toHaveLength(0); // no topic policy needed
+  // OLD CFN:
+  // Template.fromStack(stack).resourceCountIs('AWS::SNS::TopicPolicy', 0); // no topic policy needed
 });
 
-test("encrypted topic grants EventBridge access to the key", () => {
+test("authorizeUsingRole is enabled", () => {
   // GIVEN
   const stack = new AwsStack();
-  const key = new encryption.Key(stack, "Key");
-  const topic = new notify.Topic(stack, "MyTopic", { masterKey: key });
+  const topic = new notify.Topic(stack, "MyTopic");
   const rule = new notify.Rule(stack, "MyRule", {
     schedule: notify.Schedule.rate(Duration.hours(1)),
   });
 
   // WHEN
-  rule.addTarget(new targets.SnsTopic(topic));
-
-  // THEN
-  const template = Template.synth(stack);
-  template.toHaveDataSourceWithProperties(
-    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
-    {
-      statement: expect.arrayContaining([
-        expect.objectContaining({
-          actions: ["kms:Decrypt", "kms:GenerateDataKey*"],
-          condition: [
-            {
-              test: "StringEquals",
-              values: [stack.resolve(stack.account)],
-              variable: "aws:SourceAccount",
-            },
-          ],
-          effect: "Allow",
-          principals: [
-            {
-              identifiers: [
-                "${data.aws_service_principal.aws_svcp_default_region_events.name}",
-              ],
-              type: "Service",
-            },
-          ],
-        }),
-      ]),
-    },
-  );
-});
-
-test("imported topic adds no topic policy", () => {
-  // GIVEN
-  const stack = new AwsStack();
-  const topic = notify.Topic.fromTopicArn(
-    stack,
-    "Imported",
-    "arn:aws:sns:us-east-1:123456789012:my-topic",
-  );
-  const rule = new notify.Rule(stack, "MyRule", {
-    schedule: notify.Schedule.rate(Duration.hours(1)),
-  });
-
-  // WHEN
-  rule.addTarget(new targets.SnsTopic(topic));
+  rule.addTarget(new targets.SnsTopic(topic, { authorizeUsingRole: true }));
 
   // THEN
   const template = Template.synth(stack);
   template.toHaveResourceWithProperties(
     cloudwatchEventTarget.CloudwatchEventTarget,
     {
-      arn: "arn:aws:sns:us-east-1:123456789012:my-topic",
+      arn: stack.resolve(topic.topicArn),
+      target_id: "Target0",
+      role_arn: stack.resolve(eventsRole(rule).roleArn),
     },
   );
-  template.not.toHaveResource(snsTopicPolicy.SnsTopicPolicy);
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+  //   ScheduleExpression: 'rate(1 hour)',
+  //   State: 'ENABLED',
+  //   Targets: [
+  //     {
+  //       Arn: { Ref: 'MyTopic86869434' },
+  //       Id: 'Target0',
+  //       RoleArn: { 'Fn::GetAtt': ['MyRuleEventsRoleF186CAE5', 'Arn'] },
+  //     },
+  //   ],
+  // });
+
+  template.toHaveDataSourceWithProperties(
+    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    eventsAssumeRolePolicy,
+  );
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::IAM::Role', {
+  //   AssumeRolePolicyDocument: {
+  //     Statement: [{
+  //       Action: 'sts:AssumeRole',
+  //       Effect: 'Allow',
+  //       Principal: { Service: 'events.amazonaws.com' },
+  //     }],
+  //     Version: '2012-10-17',
+  //   },
+  // });
+
+  template.toHaveDataSourceWithProperties(
+    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    {
+      statement: [
+        {
+          actions: ["sns:Publish"],
+          effect: "Allow",
+          resources: [stack.resolve(topic.topicArn)],
+        },
+      ],
+    },
+  );
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::IAM::Policy', {
+  //   PolicyDocument: {
+  //     Statement: [{
+  //       Action: 'sns:Publish',
+  //       Effect: 'Allow',
+  //       Resource: { Ref: 'MyTopic86869434' },
+  //     }],
+  //   },
+  // });
+
+  Template.resources(stack, snsTopicPolicy.SnsTopicPolicy).toHaveLength(0); // no topic policy needed
+  // OLD CFN:
+  // Template.fromStack(stack).resourceCountIs('AWS::SNS::TopicPolicy', 0); // no topic policy needed
+});
+
+test("error is thrown when authorizeUsingRole is false and role is provided", () => {
+  // GIVEN
+  const stack = new AwsStack();
+  const topic = new notify.Topic(stack, "MyTopic");
+  const rule = new notify.Rule(stack, "MyRule", {
+    schedule: notify.Schedule.rate(Duration.hours(1)),
+  });
+  const role = new iam.Role(stack, "MyRole", {
+    assumedBy: new iam.ServicePrincipal("events.amazonaws.com"),
+  });
+
+  // THEN
+  expect(() => {
+    // WHEN
+    rule.addTarget(
+      new targets.SnsTopic(topic, { role, authorizeUsingRole: false }),
+    );
+  }).toThrow(/Cannot provide a role when authorizeUsingRole is false/);
+});
+
+test("multiple topics as targets (using a role) for a single event rule results in a single role and policy", () => {
+  // GIVEN
+  const stack = new AwsStack();
+  const topicA = new notify.Topic(stack, "MyTopicA");
+  const topicB = new notify.Topic(stack, "MyTopicB");
+  const rule = new notify.Rule(stack, "MyRule", {
+    schedule: notify.Schedule.rate(Duration.hours(1)),
+  });
+
+  // WHEN
+  rule.addTarget(new targets.SnsTopic(topicA, { authorizeUsingRole: true }));
+  rule.addTarget(new targets.SnsTopic(topicB, { authorizeUsingRole: true }));
+
+  // THEN
+  const roleArn = stack.resolve(eventsRole(rule).roleArn);
+  expect(eventTarget(stack, "Target0")).toMatchObject({
+    arn: stack.resolve(topicA.topicArn),
+    role_arn: roleArn,
+  });
+  expect(eventTarget(stack, "Target1")).toMatchObject({
+    arn: stack.resolve(topicB.topicArn),
+    role_arn: roleArn,
+  });
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+  //   ScheduleExpression: 'rate(1 hour)',
+  //   State: 'ENABLED',
+  //   Targets: [
+  //     {
+  //       Arn: { Ref: 'MyTopicA5E3E2E83' },
+  //       Id: 'Target0',
+  //       RoleArn: { 'Fn::GetAtt': ['MyRuleEventsRoleF186CAE5', 'Arn'] },
+  //     },
+  //     {
+  //       Arn: { Ref: 'MyTopicBE570F033' },
+  //       Id: 'Target1',
+  //       RoleArn: { 'Fn::GetAtt': ['MyRuleEventsRoleF186CAE5', 'Arn'] },
+  //     },
+  //   ],
+  // });
+
+  const template = Template.synth(stack);
+  Template.resources(stack, iamRole.IamRole).toHaveLength(1);
+  template.toHaveDataSourceWithProperties(
+    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    eventsAssumeRolePolicy,
+  );
+  // OLD CFN:
+  // Template.fromStack(stack).resourceCountIs('AWS::IAM::Role', 1);
+  // Template.fromStack(stack).hasResourceProperties('AWS::IAM::Role', {
+  //   AssumeRolePolicyDocument: {
+  //     Statement: [{
+  //       Action: 'sts:AssumeRole',
+  //       Effect: 'Allow',
+  //       Principal: { Service: 'events.amazonaws.com' },
+  //     }],
+  //     Version: '2012-10-17',
+  //   },
+  // });
+
+  Template.resources(stack, iamRolePolicy.IamRolePolicy).toHaveLength(1);
+  template.toHaveDataSourceWithProperties(
+    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    {
+      statement: [
+        {
+          actions: ["sns:Publish"],
+          effect: "Allow",
+          resources: [stack.resolve(topicA.topicArn)],
+        },
+        {
+          actions: ["sns:Publish"],
+          effect: "Allow",
+          resources: [stack.resolve(topicB.topicArn)],
+        },
+      ],
+    },
+  );
+  // OLD CFN:
+  // Template.fromStack(stack).resourceCountIs('AWS::IAM::Policy', 1);
+  // Template.fromStack(stack).hasResourceProperties('AWS::IAM::Policy', {
+  //   PolicyDocument: {
+  //     Statement: [
+  //       {
+  //         Action: 'sns:Publish',
+  //         Effect: 'Allow',
+  //         Resource: { Ref: 'MyTopicA5E3E2E83' },
+  //       },
+  //       {
+  //         Action: 'sns:Publish',
+  //         Effect: 'Allow',
+  //         Resource: { Ref: 'MyTopicBE570F033' },
+  //       },
+  //     ],
+  //   },
+  // });
+
+  Template.resources(stack, snsTopicPolicy.SnsTopicPolicy).toHaveLength(0); // no topic policy needed
+  // OLD CFN:
+  // Template.fromStack(stack).resourceCountIs('AWS::SNS::TopicPolicy', 0); // no topic policy needed
+});
+
+test("one target with a role and one without", () => {
+  // GIVEN
+  const stack = new AwsStack();
+  const topicA = new notify.Topic(stack, "MyTopicA");
+  const topicB = new notify.Topic(stack, "MyTopicB");
+  const rule = new notify.Rule(stack, "MyRule", {
+    schedule: notify.Schedule.rate(Duration.hours(1)),
+  });
+
+  // WHEN
+  rule.addTarget(new targets.SnsTopic(topicA, { authorizeUsingRole: true }));
+  rule.addTarget(new targets.SnsTopic(topicB, { authorizeUsingRole: false }));
+
+  // THEN
+  expect(eventTarget(stack, "Target0")).toMatchObject({
+    arn: stack.resolve(topicA.topicArn),
+    role_arn: stack.resolve(eventsRole(rule).roleArn),
+  });
+  const targetB = eventTarget(stack, "Target1");
+  expect(targetB).toMatchObject({ arn: stack.resolve(topicB.topicArn) });
+  expect(targetB.role_arn).toBeUndefined();
+  // OLD CFN:
+  // Template.fromStack(stack).hasResourceProperties('AWS::Events::Rule', {
+  //   ScheduleExpression: 'rate(1 hour)',
+  //   State: 'ENABLED',
+  //   Targets: [
+  //     {
+  //       Arn: { Ref: 'MyTopicA5E3E2E83' },
+  //       Id: 'Target0',
+  //       RoleArn: { 'Fn::GetAtt': ['MyRuleEventsRoleF186CAE5', 'Arn'] },
+  //     },
+  //     {
+  //       Arn: { Ref: 'MyTopicBE570F033' },
+  //       Id: 'Target1',
+  //     },
+  //   ],
+  // });
+
+  const template = Template.synth(stack);
+  Template.resources(stack, iamRole.IamRole).toHaveLength(1);
+  template.toHaveDataSourceWithProperties(
+    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    eventsAssumeRolePolicy,
+  );
+  // OLD CFN:
+  // Template.fromStack(stack).resourceCountIs('AWS::IAM::Role', 1);
+  // Template.fromStack(stack).hasResourceProperties('AWS::IAM::Role', {
+  //   AssumeRolePolicyDocument: {
+  //     Statement: [{
+  //       Action: 'sts:AssumeRole',
+  //       Effect: 'Allow',
+  //       Principal: { Service: 'events.amazonaws.com' },
+  //     }],
+  //     Version: '2012-10-17',
+  //   },
+  // });
+
+  Template.resources(stack, iamRolePolicy.IamRolePolicy).toHaveLength(1);
+  template.toHaveDataSourceWithProperties(
+    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    {
+      statement: [
+        {
+          actions: ["sns:Publish"],
+          effect: "Allow",
+          resources: [stack.resolve(topicA.topicArn)],
+        },
+      ],
+    },
+  );
+  // OLD CFN:
+  // Template.fromStack(stack).resourceCountIs('AWS::IAM::Policy', 1);
+  // Template.fromStack(stack).hasResourceProperties('AWS::IAM::Policy', {
+  //   PolicyDocument: {
+  //     Statement: [
+  //       {
+  //         Action: 'sns:Publish',
+  //         Effect: 'Allow',
+  //         Resource: { Ref: 'MyTopicA5E3E2E83' },
+  //       },
+  //     ],
+  //   },
+  // });
+
+  Template.resources(stack, snsTopicPolicy.SnsTopicPolicy).toHaveLength(1);
+  template.toHaveResourceWithProperties(snsTopicPolicy.SnsTopicPolicy, {
+    arn: stack.resolve(topicB.topicArn),
+  });
+  template.toHaveDataSourceWithProperties(
+    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    {
+      statement: [topicPolicyStatement(stack, topicB, rule)],
+    },
+  );
+  // OLD CFN:
+  // Template.fromStack(stack).resourceCountIs('AWS::SNS::TopicPolicy', 1);
+  // Template.fromStack(stack).hasResourceProperties('AWS::SNS::TopicPolicy', {
+  //   PolicyDocument: {
+  //     Statement: [
+  //       {
+  //         Sid: '0',
+  //         Action: 'sns:Publish',
+  //         Effect: 'Allow',
+  //         Principal: { Service: 'events.amazonaws.com' },
+  //         Resource: { Ref: 'MyTopicBE570F033' },
+  //       },
+  //     ],
+  //     Version: '2012-10-17',
+  //   },
+  //   Topics: [{ Ref: 'MyTopicBE570F033' }],
+  // });
+});
+
+// TerraConstructs: tests below are not in upstream.
+
+describe("TerraConstructs", () => {
+  test("with a custom message", () => {
+    // GIVEN
+    const stack = new AwsStack();
+    const topic = new notify.Topic(stack, "MyTopic");
+    const rule = new notify.Rule(stack, "MyRule", {
+      schedule: notify.Schedule.rate(Duration.hours(1)),
+    });
+
+    // WHEN
+    rule.addTarget(
+      new targets.SnsTopic(topic, {
+        message: notify.RuleTargetInput.fromText("Hello, world!"),
+      }),
+    );
+
+    // THEN
+    Template.synth(stack).toHaveResourceWithProperties(
+      cloudwatchEventTarget.CloudwatchEventTarget,
+      {
+        arn: stack.resolve(topic.topicArn),
+        input: '"Hello, world!"',
+      },
+    );
+  });
+
+  test("retry policy and dead letter queue resource policy", () => {
+    // GIVEN
+    const stack = new AwsStack();
+    const topic = new notify.Topic(stack, "MyTopic");
+    const deadLetterQueue = new notify.Queue(stack, "MyDeadLetterQueue");
+    const rule = new notify.Rule(stack, "MyRule", {
+      schedule: notify.Schedule.rate(Duration.hours(1)),
+    });
+
+    // WHEN
+    rule.addTarget(
+      new targets.SnsTopic(topic, {
+        deadLetterQueue,
+        maxEventAge: Duration.hours(2),
+        retryAttempts: 2,
+      }),
+    );
+
+    // THEN
+    const template = Template.synth(stack);
+    template.toHaveResourceWithProperties(
+      cloudwatchEventTarget.CloudwatchEventTarget,
+      {
+        arn: stack.resolve(topic.topicArn),
+        dead_letter_config: {
+          arn: stack.resolve(deadLetterQueue.queueArn),
+        },
+        retry_policy: {
+          maximum_event_age_in_seconds: 7200,
+          maximum_retry_attempts: 2,
+        },
+      },
+    );
+    template.toHaveResourceWithProperties(sqsQueuePolicy.SqsQueuePolicy, {
+      queue_url: stack.resolve(deadLetterQueue.queueUrl),
+    });
+    template.toHaveDataSourceWithProperties(
+      dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+      {
+        statement: [
+          {
+            sid: `AllowEventRule${AwsStack.uniqueId(rule.node)}`,
+            actions: ["sqs:SendMessage"],
+            condition: [
+              {
+                test: "ArnEquals",
+                values: [stack.resolve(rule.ruleArn)],
+                variable: "aws:SourceArn",
+              },
+            ],
+            effect: "Allow",
+            principals: eventsPrincipal,
+            resources: [stack.resolve(deadLetterQueue.queueArn)],
+          },
+        ],
+      },
+    );
+  });
+
+  test("encrypted topic grants the key to EventBridge", () => {
+    // GIVEN
+    const stack = new AwsStack();
+    const key = new encryption.Key(stack, "Key");
+    const topic = new notify.Topic(stack, "MyTopic", { masterKey: key });
+    const rule = new notify.Rule(stack, "MyRule", {
+      schedule: notify.Schedule.rate(Duration.hours(1)),
+    });
+
+    // WHEN
+    rule.addTarget(new targets.SnsTopic(topic));
+
+    // THEN
+    Template.synth(stack).toHaveDataSourceWithProperties(
+      dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+      {
+        statement: expect.arrayContaining([
+          expect.objectContaining({
+            actions: ["kms:Decrypt", "kms:GenerateDataKey*"],
+            condition: [
+              {
+                test: "StringEquals",
+                values: [stack.resolve(stack.account)],
+                variable: "aws:SourceAccount",
+              },
+            ],
+            effect: "Allow",
+            principals: eventsPrincipal,
+          }),
+        ]),
+      },
+    );
+  });
+
+  test("encrypted topic with authorizeUsingRole grants the key to the role", () => {
+    // GIVEN
+    const stack = new AwsStack();
+    const key = new encryption.Key(stack, "Key");
+    const topic = new notify.Topic(stack, "MyTopic", { masterKey: key });
+    const rule = new notify.Rule(stack, "MyRule", {
+      schedule: notify.Schedule.rate(Duration.hours(1)),
+    });
+
+    // WHEN
+    rule.addTarget(new targets.SnsTopic(topic, { authorizeUsingRole: true }));
+
+    // THEN
+    Template.resources(stack, snsTopicPolicy.SnsTopicPolicy).toHaveLength(0);
+    Template.synth(stack).toHaveDataSourceWithProperties(
+      dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+      {
+        statement: expect.arrayContaining([
+          expect.objectContaining({
+            actions: ["kms:Decrypt", "kms:GenerateDataKey*"],
+            effect: "Allow",
+            resources: [stack.resolve(key.keyArn)],
+          }),
+        ]),
+      },
+    );
+  });
+
+  test("imported topic adds no topic policy", () => {
+    // GIVEN
+    const stack = new AwsStack();
+    const topic = notify.Topic.fromTopicArn(
+      stack,
+      "Imported",
+      "arn:aws:sns:us-east-1:123456789012:my-topic",
+    );
+    const rule = new notify.Rule(stack, "MyRule", {
+      schedule: notify.Schedule.rate(Duration.hours(1)),
+    });
+
+    // WHEN
+    rule.addTarget(new targets.SnsTopic(topic));
+
+    // THEN
+    Template.synth(stack).toHaveResourceWithProperties(
+      cloudwatchEventTarget.CloudwatchEventTarget,
+      {
+        arn: "arn:aws:sns:us-east-1:123456789012:my-topic",
+      },
+    );
+    Template.resources(stack, snsTopicPolicy.SnsTopicPolicy).toHaveLength(0);
+  });
 });
