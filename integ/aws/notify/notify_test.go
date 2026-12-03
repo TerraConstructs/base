@@ -253,24 +253,28 @@ func TestRuleSns(t *testing.T) {
 
 func validateRuleSns(t *testing.T, tfDir, awsRegion string) {
 	opts := test_structure.LoadTerraformOptions(t, tfDir)
-	queueUrl := util.LoadOutputAttribute(t, opts, "my_queue", "url")
 
+	// One rule, topic and queue for each authorization path (see apps/rule-sns.ts).
 	// The rule publishes only "$.detail" to the topic, and the subscription
 	// uses raw message delivery, so the queue receives the detail as is.
-	util.PutEvents(t, awsRegion, []ebtypes.PutEventsRequestEntry{
-		{
-			Detail:     aws.String(`{"foo":"bar"}`),
-			DetailType: aws.String("tcons-integ-sns-target"),
-			Source:     aws.String("tcons-integ"),
-		},
-	})
+	for _, name := range []string{"policy", "custom-role", "role-enabled"} {
+		t.Run(name, func(t *testing.T) {
+			queueUrl := util.LoadOutputAttribute(t, opts, strings.ReplaceAll(name, "-", "_")+"_queue", "url")
+			detail := fmt.Sprintf(`{"case":"%s"}`, name)
+			util.PutEvents(t, awsRegion, []ebtypes.PutEventsRequestEntry{
+				{
+					Detail:     aws.String(detail),
+					DetailType: aws.String("tcons-integ-sns-target-" + name),
+					Source:     aws.String("tcons-integ"),
+				},
+			})
 
-	msg := util.WaitForQueueMessage(t, awsRegion, queueUrl, 20)
-	require.NoError(t, msg.Error, "Expected to receive the event from the topic")
-	var got map[string]interface{}
-	require.NoError(t, json.Unmarshal([]byte(msg.MessageBody), &got))
-	assert.Equal(t, map[string]interface{}{"foo": "bar"}, got)
-	terratestaws.DeleteMessageFromQueue(t, awsRegion, queueUrl, msg.ReceiptHandle)
+			msg := util.WaitForQueueMessage(t, awsRegion, queueUrl, 20)
+			require.NoError(t, msg.Error, "Expected to receive the event from the topic")
+			assert.JSONEq(t, detail, msg.MessageBody)
+			terratestaws.DeleteMessageFromQueue(t, awsRegion, queueUrl, msg.ReceiptHandle)
+		})
+	}
 }
 
 // Test the sns-url app
