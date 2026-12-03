@@ -4,6 +4,7 @@
 compute apigw-authorizer # runs the three apigw authorizer targets, which run on their own
 compute apigw-private-vpce # emulator: the invoke from the Lambda through the interface VPC endpoint returns 403 (aws:SourceVpce is likely not evaluated)
 compute apigw-sfn # emulator: the REST API AWS integration to StartSyncExecution returns 500 with an empty body
+compute ecs.asg-capacity-provider # emulator: flaky destroy; the gateway delete detached again after the VPC was deleted (DetachInternetGateway InvalidVpcID.NotFound) in the shared CI emulator; passed 3 of 3 times locally with a fresh one
 compute ecs.ebs-taskattach # emulator: AttachRolePolicy fails with NoSuchEntity for the managed policy AmazonECSInfrastructureRolePolicyForVolumes
 compute ecs.lb-awsvpc-nw # emulator: the load balancer listener port is not published from Docker, https://github.com/aws/aws-emulator/issues/647
 compute event-source-s3 # emulator: the Lambda log message is not plain JSON ("Failed to unmarshal event data"); not compared with AWS
@@ -17,6 +18,7 @@ edge kvs-jwt-verify # emulator: KeyValueStore returns comment "" where the provi
 edge multi-zone-acm-pub-cert # emulator: the certificate stays PENDING_VALIDATION although the Route 53 records match, https://github.com/aws/aws-emulator/issues/526
 edge url-rewrite-spa # test needs a fix: the parallel subtests run after the deferred destroy
 encryption secret-attach # emulator: RDS CreateDBInstance rejects an empty engine version, https://github.com/aws/aws-emulator/issues/646
+iam managed-policy # emulator: AttachRolePolicy fails with NoSuchEntity for the AWS managed policy SecurityAudit (missing from the catalog since the bump past 1.0.598, like https://github.com/aws/aws-emulator/issues/708)
 monitoring log-group-dataprotection # emulator: PutDataProtectionPolicy rejects the policy document (400, "must include a Statement array"); not compared with AWS
 staticsite cdn-website-bucket # emulator: ACM DNS validation never completes, https://github.com/aws/aws-emulator/issues/526
 staticsite public-website-bucket # test calls the real S3 website host (*.s3-website-us-east-1.amazonaws.com), which the emulator does not serve
