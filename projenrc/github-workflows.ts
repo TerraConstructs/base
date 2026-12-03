@@ -496,6 +496,9 @@ function readEmulatorConfig(): { image: string; signer: string } {
 const { image: EMULATOR_IMAGE, signer: EMULATOR_IMAGE_SIGNER } =
   readEmulatorConfig();
 
+/** Emulator port on the runner (the run-aws-emulator default). */
+const EMULATOR_PORT = "9297";
+
 /**
  * Steps that prepare a runner for `make -C integ aws-emulator`.
  *
@@ -582,9 +585,32 @@ function emulatorJobSteps(
       with: {
         image: EMULATOR_IMAGE,
         "certificate-identity": EMULATOR_IMAGE_SIGNER,
+        port: EMULATOR_PORT,
         memory: "2g",
         "wait-timeout": "120",
       },
+    },
+    // run-aws-emulator cannot pass EMULATOR_TLS_NAMES yet. Restart the verified image through
+    // integ/common.mk, which turns on the TLS front end, as local runs do (see emulator-start).
+    {
+      name: "Restart AWS emulator with the TLS front end",
+      env: {
+        EMULATOR_NAME: "${{ steps.emulator.outputs.container }}",
+        EMULATOR_IMAGE: "${{ steps.emulator.outputs.image-digest }}",
+        EMULATOR_PORT,
+      },
+      run: [
+        "set -euo pipefail",
+        'test -n "$EMULATOR_IMAGE"',
+        'docker rm -f "$EMULATOR_NAME" >/dev/null',
+        'run_dir="$HOME/.aws/emulator/$EMULATOR_PORT"',
+        'rm -f "$run_dir"/*.pem',
+        "make -C integ emulator-start",
+        // The action's SSL_CERT_FILE bundle holds the CA of the first container.
+        'cat /etc/ssl/certs/ca-certificates.crt "$run_dir/ca.pem" > "$HOME/.aws/emulator-extra/$EMULATOR_PORT/ca-bundle.pem"',
+        'echo "AWS_ENDPOINT_URL_S3_CONTROL=https://localhost:$EMULATOR_PORT" >> "$GITHUB_ENV"',
+        'echo "AWS_ENDPOINT_URL_SERVICEDISCOVERY=https://sd.localhost:$EMULATOR_PORT" >> "$GITHUB_ENV"',
+      ].join("\n"),
     },
   ];
 }

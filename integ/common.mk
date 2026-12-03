@@ -63,6 +63,8 @@ EMULATOR_IMAGE ?= $(shell sed -n 's/^EMULATOR_IMAGE=//p' $(EMULATOR_ENV_FILE))
 EMULATOR_PORT ?= 9397
 EMULATOR_NAME ?= terraconstructs-aws-emulator
 EMULATOR_DIR := $(HOME)/.aws/emulator/$(EMULATOR_PORT)
+# The image's TLS front end keeps its CA here and serves a certificate for *.localhost.
+EMULATOR_CA_DIR ?= $(HOME)/.aws/emulator-ca
 EMULATOR_EXTERNAL ?=
 
 emulator-up: ## Start the AWS emulator container (reuses a running one, port: EMULATOR_PORT)
@@ -87,13 +89,14 @@ emulator-up: ## Start the AWS emulator container (reuses a running one, port: EM
 .PHONY: emulator-up
 
 emulator-start:
-	@mkdir -p "$(HOME)/.aws/emulator"
+	@mkdir -p "$(HOME)/.aws/emulator" "$(EMULATOR_CA_DIR)"
 	@docker run -d --name $(EMULATOR_NAME) --memory=2g --memory-swap=2g \
 		--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
 		-p 127.0.0.1:$(EMULATOR_PORT):$(EMULATOR_PORT) \
 		--user "$$(id -u):$$(id -g)" -e HOME="$(HOME)" -e EMULATOR_TELEMETRY=off \
-		-e EMULATOR_HEALTHCHECK_PORT=$(EMULATOR_PORT) \
+		-e EMULATOR_HEALTHCHECK_PORT=$(EMULATOR_PORT) -e EMULATOR_TLS_NAMES='*.localhost' \
 		-v "$(HOME)/.aws/emulator:$(HOME)/.aws/emulator" \
+		-v "$(EMULATOR_CA_DIR):$(HOME)/.aws/emulator-ca" \
 		$(EMULATOR_IMAGE) -p $(EMULATOR_PORT) >/dev/null
 	@echo "Waiting for the AWS emulator..."
 	@for i in $$(seq 1 60); do \
@@ -108,6 +111,9 @@ emulator-down: ## Stop the AWS emulator container
 	@docker rm -f $(EMULATOR_NAME) >/dev/null 2>&1 || true
 .PHONY: emulator-down
 
+# S3 Control and Cloud Map put a host prefix ({AccountId}., data-) in front of the endpoint host. On
+# 127.0.0.1 that host does not resolve; on (sd.)localhost it gives a *.localhost name, which resolves
+# to loopback and which the front end certificate covers. CI sets the same variables.
 ## %-emulator:                Run a target against the AWS emulator (i.e. key-emulator, requires Docker or EMULATOR_EXTERNAL=1)
 %-emulator:
 	@$(MAKE) --no-print-directory -n $* >/dev/null 2>&1 || { \
@@ -126,6 +132,8 @@ emulator-down: ## Stop the AWS emulator container
 	AWS_CONFIG_FILE=$(EMULATOR_DIR)/empty-config AWS_EC2_METADATA_DISABLED=true \
 	AWS_DISABLE_HOST_PREFIX_INJECTION=true \
 	AWS_ENDPOINT_URL=https://127.0.0.1:$(EMULATOR_PORT) \
+	AWS_ENDPOINT_URL_S3_CONTROL=https://localhost:$(EMULATOR_PORT) \
+	AWS_ENDPOINT_URL_SERVICEDISCOVERY=https://sd.localhost:$(EMULATOR_PORT) \
 	AWS_CA_BUNDLE=$(EMULATOR_DIR)/ca.pem \
 	AWS_SHARED_CREDENTIALS_FILE=$(EMULATOR_DIR)/emulator_credentials \
 	AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 \
