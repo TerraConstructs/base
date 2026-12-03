@@ -44,6 +44,10 @@ sns-sqs: ## Test SNS integration with sqs
 	go test -v -timeout 30m ./... -run ^TestSnsSqs$$
 .PHONY: sns-sqs
 
+rule-sns: ## Test EventBridge rule with SNS topic target
+	go test -v -timeout 30m ./... -run ^TestRuleSns$$
+.PHONY: rule-sns
+
 sns-url: ## Test SNS URL subscription integration app
 	go test -v -timeout 30m ./... -run ^TestSnsUrl$$
 .PHONY: sns-url

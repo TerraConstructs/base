@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	ebtypes "github.com/aws/aws-sdk-go-v2/service/eventbridge/types"
 	"github.com/aws/aws-sdk-go-v2/service/sns/types"
 	terratestaws "github.com/gruntwork-io/terratest/modules/aws"
 	loggers "github.com/gruntwork-io/terratest/modules/logger"
@@ -242,6 +243,34 @@ func validateSnsToSqs(t *testing.T, tfDir, awsRegion string) {
 	// Use the E-variant to get an error on timeout rather than blocking
 	resp := util.WaitForQueueMessage(t, awsRegion, queueUrl, 5)
 	assert.NotNil(t, resp.Error, "Expected an error for non-matching filter")
+}
+
+// Test the rule-sns app: EventBridge rule -> SNS topic target -> SQS subscription
+func TestRuleSns(t *testing.T) {
+	envVars := executors.EnvMap(os.Environ())
+	runNotifyIntegrationTest(t, "rule-sns", "us-east-1", envVars, validateRuleSns)
+}
+
+func validateRuleSns(t *testing.T, tfDir, awsRegion string) {
+	opts := test_structure.LoadTerraformOptions(t, tfDir)
+	queueUrl := util.LoadOutputAttribute(t, opts, "my_queue", "url")
+
+	// The rule publishes only "$.detail" to the topic, and the subscription
+	// uses raw message delivery, so the queue receives the detail as is.
+	util.PutEvents(t, awsRegion, []ebtypes.PutEventsRequestEntry{
+		{
+			Detail:     aws.String(`{"foo":"bar"}`),
+			DetailType: aws.String("tcons-integ-sns-target"),
+			Source:     aws.String("tcons-integ"),
+		},
+	})
+
+	msg := util.WaitForQueueMessage(t, awsRegion, queueUrl, 20)
+	require.NoError(t, msg.Error, "Expected to receive the event from the topic")
+	var got map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(msg.MessageBody), &got))
+	assert.Equal(t, map[string]interface{}{"foo": "bar"}, got)
+	terratestaws.DeleteMessageFromQueue(t, awsRegion, queueUrl, msg.ReceiptHandle)
 }
 
 // Test the sns-url app

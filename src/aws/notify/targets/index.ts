@@ -7,7 +7,7 @@ export * from "./event-bus";
 export * from "./state-machine";
 // export * from "./batch";
 // export * from "./codepipeline";
-// export * from "./sns";
+export * from "./sns";
 // export * from "./codebuild";
 // export * from "./aws-api";
 // export * from "./ecs-task-properties";
