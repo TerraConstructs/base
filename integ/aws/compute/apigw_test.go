@@ -312,7 +312,7 @@ func assertApiResponses(t *testing.T, apiUrl string, testCases []apiTestCase) {
 				headers["Authorization"] = tc.authHeader
 			}
 			respBody := http_helper.HTTPDoWithRetry(t,
-				method, testUrl, bodyBytes, headers, tc.expectedStatusCode, 5, time.Second*15, nil)
+				method, testUrl, bodyBytes, headers, tc.expectedStatusCode, 5, time.Second*15, util.EmulatorHTTPTLSConfig(t))
 			if tc.expectedResponse != "" {
 				require.Contains(t, respBody, tc.expectedResponse,
 					"Expected response body to contain %q, got: %s", tc.expectedResponse, respBody)
