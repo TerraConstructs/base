@@ -1,3 +1,5 @@
+// https://github.com/aws/aws-cdk/blob/v2.233.0/packages/aws-cdk-lib/aws-events-targets/test/sns/sns.test.ts
+
 import {
   cloudwatchEventTarget,
   dataAwsIamPolicyDocument,

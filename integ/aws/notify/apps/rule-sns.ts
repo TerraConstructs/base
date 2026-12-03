@@ -1,3 +1,4 @@
+// https://github.com/aws/aws-cdk/blob/v2.233.0/packages/%40aws-cdk-testing/framework-integ/test/aws-events-targets/test/sns/integ.sns-event-rule-target.ts
 // EventBridge rule -> SNS topic (targets.SnsTopic) -> SQS subscription
 import { App, LocalBackend } from "cdktn";
 import { aws, Duration } from "../../../../src";
