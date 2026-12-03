@@ -413,6 +413,7 @@ const EMULATOR_SPLIT_SERVICES: Record<string, Record<string, string[]>> = {
       "sns-lambda",
       "sns-sqs",
       "sns-url",
+      "rule-sns",
     ],
   },
 };

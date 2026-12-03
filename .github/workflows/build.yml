@@ -351,7 +351,7 @@ jobs:
             targets: queue fifo-queue source-queue-permission dlq-queue
           - leg: notify-stream-sns
             service: notify
-            targets: stream stream-dashboard stream-resource-policy sns sns-lambda sns-sqs sns-url
+            targets: stream stream-dashboard stream-resource-policy sns sns-lambda sns-sqs sns-url rule-sns
           - leg: staticsite
             service: staticsite
             targets: ""
