@@ -81,27 +81,19 @@ jobs:
         uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532
       - name: Start AWS emulator
         id: emulator
-        uses: TerraConstructs/run-aws-emulator@fbbccdd5b9aac122dcac94bb35d327e685604ab8
+        uses: TerraConstructs/run-aws-emulator@b3f9bd220bf5274d9ea5ad5b99757338bc7c7373
         with:
           image: ghcr.io/terraconstructs/aws-emulator:1.0.1029.1@sha256:4e9bdc45a39519547a0894c9dfd5479e2effc615eb5e759bd9a1d8b56cea8cce
           certificate-identity: https://github.com/TerraConstructs/aws-emulator-docker/.github/workflows/release.yml@refs/heads/main
           port: "9297"
           memory: 2g
           wait-timeout: "120"
-      - name: Restart AWS emulator with the TLS front end
-        id: restart_aws_emulator_with_the_tls_front_end
+          tls-names: "*.localhost"
+      - name: Point host-prefixed services at the TLS names
+        id: point_host-prefixed_services_at_the_tls_names
         env:
-          EMULATOR_NAME: ${{ steps.emulator.outputs.container }}
-          EMULATOR_IMAGE: ${{ steps.emulator.outputs.image-digest }}
           EMULATOR_PORT: "9297"
         run: |-
-          set -euo pipefail
-          test -n "$EMULATOR_IMAGE"
-          docker rm -f "$EMULATOR_NAME" >/dev/null
-          run_dir="$HOME/.aws/emulator/$EMULATOR_PORT"
-          rm -f "$run_dir"/*.pem
-          make -C integ emulator-start
-          cat /etc/ssl/certs/ca-certificates.crt "$run_dir/ca.pem" > "$HOME/.aws/emulator-extra/$EMULATOR_PORT/ca-bundle.pem"
           echo "AWS_ENDPOINT_URL_S3_CONTROL=https://localhost:$EMULATOR_PORT" >> "$GITHUB_ENV"
           echo "AWS_ENDPOINT_URL_SERVICEDISCOVERY=https://sd.localhost:$EMULATOR_PORT" >> "$GITHUB_ENV"
       - name: Run AWS integration tests against aws-emulator

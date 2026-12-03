@@ -46,9 +46,9 @@ export const PINNED_ACTIONS: Record<string, string> = {
   // v6
   "amannn/action-semantic-pull-request":
     "48f256284bd46cdaab1048c3721360e808335d50",
-  // main, 2026-11-25
+  // main, with the tls-names input (run-aws-emulator#2)
   "TerraConstructs/run-aws-emulator":
-    "fbbccdd5b9aac122dcac94bb35d327e685604ab8",
+    "b3f9bd220bf5274d9ea5ad5b99757338bc7c7373",
   // v4.1.3
   "sigstore/cosign-installer": "756fe2d284c7292c4e9b62c8a28f1e5629c59532",
   // v8
@@ -588,26 +588,16 @@ function emulatorJobSteps(
         port: EMULATOR_PORT,
         memory: "2g",
         "wait-timeout": "120",
+        // Turns on the image's TLS front end; the action exports its CA.
+        "tls-names": "*.localhost",
       },
     },
-    // run-aws-emulator cannot pass EMULATOR_TLS_NAMES yet. Restart the verified image through
-    // integ/common.mk, which turns on the TLS front end, as local runs do (see emulator-start).
+    // S3 Control and Cloud Map put a host prefix in front of the endpoint host; the *.localhost names
+    // resolve to loopback and the TLS front end certificate covers them (see integ/common.mk).
     {
-      name: "Restart AWS emulator with the TLS front end",
-      env: {
-        EMULATOR_NAME: "${{ steps.emulator.outputs.container }}",
-        EMULATOR_IMAGE: "${{ steps.emulator.outputs.image-digest }}",
-        EMULATOR_PORT,
-      },
+      name: "Point host-prefixed services at the TLS names",
+      env: { EMULATOR_PORT },
       run: [
-        "set -euo pipefail",
-        'test -n "$EMULATOR_IMAGE"',
-        'docker rm -f "$EMULATOR_NAME" >/dev/null',
-        'run_dir="$HOME/.aws/emulator/$EMULATOR_PORT"',
-        'rm -f "$run_dir"/*.pem',
-        "make -C integ emulator-start",
-        // The action's SSL_CERT_FILE bundle holds the CA of the first container.
-        'cat /etc/ssl/certs/ca-certificates.crt "$run_dir/ca.pem" > "$HOME/.aws/emulator-extra/$EMULATOR_PORT/ca-bundle.pem"',
         'echo "AWS_ENDPOINT_URL_S3_CONTROL=https://localhost:$EMULATOR_PORT" >> "$GITHUB_ENV"',
         'echo "AWS_ENDPOINT_URL_SERVICEDISCOVERY=https://sd.localhost:$EMULATOR_PORT" >> "$GITHUB_ENV"',
       ].join("\n"),
