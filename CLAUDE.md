@@ -157,4 +157,4 @@ func validateYourFeature(t *testing.T, tfWorkingDir, awsRegion string) {
 - **Package Manager**: Uses pnpm (9.9.0) exclusively
 - **Node.js Version**: Requires >=18.18.0
 - **Multi-language**: Supports Python, Go, Java via JSII compilation
-- **License**: GPL-3.0-or-later
+- **License**: Apache-2.0
