@@ -42,3 +42,4 @@ notify fifo-queue slow # 84 s; FIFO options are also covered by queue
 notify stream-dashboard slow # 57 s; Stream is also covered by stream-resource-policy; Dashboard and widgets only here
 notify sns slow # 24 s; Topic is also covered by sns-sqs and sns-lambda; logging and tracing options only here
 storage table.global slow # 210 s; global table apply takes 195 s
+storage bucket-notifications-cross-stack slow # 360 s; three stacks with cfncompat custom resources; passes on the emulator, so the nightly run keeps it

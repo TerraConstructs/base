@@ -29,7 +29,7 @@ bucket-notifications: ## Test S3 Bucket with EventBridge Notifications
 .PHONY: bucket-notifications
 
 bucket-notifications-cross-stack: ## Test cross-stack S3 notifications via the cfncompat custom resource
-	go test -v -count 1 -timeout 45m ./... -run ^TestBucketNotificationsCrossStack$
+	go test -v -count 1 -timeout 45m ./... -run ^TestBucketNotificationsCrossStack$$
 .PHONY: bucket-notifications-cross-stack
 
 # This test names its own stages (deploy_a, validate_ab, ...) rather than the
