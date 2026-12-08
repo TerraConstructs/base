@@ -39,8 +39,8 @@ export interface CustomResourceHandlerProps extends AwsConstructProps {
   /**
    * The IAM role assumed by the handler Lambda function.
    *
-   * @default - a new role is created with the basic Lambda execution
-   * managed policy attached.
+   * @default - a new role is created that may only write to the handler's
+   * managed log group (no `logs:CreateLogGroup`).
    */
   readonly role?: iam.IRole;
 
@@ -124,18 +124,33 @@ export class CustomResourceHandler extends AwsConstructBase {
   constructor(scope: Construct, id: string, props: CustomResourceHandlerProps) {
     super(scope, id, props);
 
+    // No AWSLambdaBasicExecutionRole: its logs:CreateLogGroup would let the
+    // handler re-create the log group after destroy (orphaned log group).
+    const role =
+      props.role ??
+      new iam.Role(this, "ServiceRole", {
+        assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      });
+
     this.lambdaFunction = new compute.LambdaFunction(this, "Handler", {
       code: props.code,
       runtime: props.runtime,
       handler: props.handler ?? "index.handler",
       timeout: props.timeout ?? Duration.minutes(5),
-      role: props.role,
+      role,
       description: props.description,
       environment: props.environment,
     });
-    // LambdaFunction always assigns a role, either the one supplied in props
-    // or a newly created one with the basic Lambda execution managed policy.
-    this.role = this.lambdaFunction.role!;
+    this.role = role;
+    if (!props.role) {
+      const logGroupArn = this.lambdaFunction._logGroup.arn;
+      role.addToPrincipalPolicy(
+        new iam.PolicyStatement({
+          actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+          resources: [logGroupArn, `${logGroupArn}:*`],
+        }),
+      );
+    }
   }
 
   public get outputs(): Record<string, any> {

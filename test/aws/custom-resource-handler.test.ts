@@ -1,8 +1,10 @@
 // https://github.com/aws/aws-cdk/blob/v2.233.0/packages/aws-cdk-lib/core/test/custom-resource-provider/custom-resource-provider.test.ts
 import {
   dataAwsIamPolicyDocument,
+  cloudwatchLogGroup,
   iamRole,
   iamRolePolicy,
+  iamRolePolicyAttachment,
   lambdaFunction,
 } from "@cdktn/provider-aws";
 import { App, Testing } from "cdktn";
@@ -120,6 +122,48 @@ describe("custom resource handler", () => {
         },
       }),
     ]);
+  });
+
+  // tcons-only addition
+  test("default role only writes to the managed log group", () => {
+    // WHEN
+    CustomResourceHandler.getOrCreate(stack, UNIQUE_ID, {
+      code: compute.Code.fromInline("exports.handler = async () => {};"),
+      runtime: compute.Runtime.NODEJS_20_X,
+    });
+
+    // THEN
+    const template = new Template(stack);
+    template.resourceCountIs(cloudwatchLogGroup.CloudwatchLogGroup, 1);
+    template.resourceCountIs(
+      iamRolePolicyAttachment.IamRolePolicyAttachment,
+      0,
+    );
+    const synth = JSON.stringify(Testing.synth(stack));
+    expect(synth).not.toContain("logs:CreateLogGroup");
+    expect(synth).not.toContain("AWSLambdaBasicExecutionRole");
+    template
+      .expectDataSources(dataAwsIamPolicyDocument.DataAwsIamPolicyDocument)
+      .toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            statement: expect.arrayContaining([
+              expect.objectContaining({
+                actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+                effect: "Allow",
+                resources: [
+                  expect.stringMatching(
+                    /^\$\{aws_cloudwatch_log_group\..*\.arn\}$/,
+                  ),
+                  expect.stringMatching(
+                    /^\$\{aws_cloudwatch_log_group\..*\.arn\}:\*$/,
+                  ),
+                ],
+              }),
+            ]),
+          }),
+        ]),
+      );
   });
 
   test("roleArn", () => {
