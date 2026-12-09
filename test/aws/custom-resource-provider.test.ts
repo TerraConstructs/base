@@ -2,6 +2,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { Fact, FactName } from "@aws-cdk/region-info";
 import {
   cloudwatchLogGroup,
   iamRole,
@@ -11,7 +12,6 @@ import {
   s3Bucket,
   s3Object,
 } from "@cdktn/provider-aws";
-import { Fact, FactName } from "@aws-cdk/region-info";
 import { App, Testing } from "cdktn";
 import "cdktn/lib/testing/adapters/jest";
 import { Construct } from "constructs";
@@ -25,7 +25,9 @@ import {
   CustomResourceProviderOptions,
   CustomResourceProviderRuntime,
 } from "../../src/aws";
+import { determineLatestNodeRuntime } from "../../src/aws/compute";
 import { determineLatestNodeRuntimeName } from "../../src/aws/custom-resource-provider-runtime";
+import { LATEST_NODE_RUNTIME_FALLBACK } from "../../src/aws/latest-node-runtime-fallback";
 import { Template } from "../assertions";
 
 const TEST_HANDLER = path.join(
@@ -646,6 +648,7 @@ describe("custom resource provider", () => {
     [CustomResourceProviderRuntime.NODEJS_18_X, "nodejs18.x"],
     [CustomResourceProviderRuntime.NODEJS_22_X, "nodejs22.x"],
     [CustomResourceProviderRuntime.NODEJS_24_X, "nodejs24.x"],
+    [CustomResourceProviderRuntime.NODEJS_26_X, "nodejs26.x"],
   ])("runtime %s maps to %s", (runtime, expected) => {
     // GIVEN
     const stack = makeStack();
@@ -663,7 +666,54 @@ describe("custom resource provider", () => {
   });
 });
 
+describe("handler metadata", () => {
+  test("providers are marked as custom resource handlers", () => {
+    const stack = makeStack();
+    const provider = TestCustomResourceProvider.getOrCreateProvider(
+      stack,
+      "TestCrProvider",
+    );
+    expect(provider.node.metadata).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "aws:cdk:is-custom-resource-handler-customResourceProvider",
+          data: true,
+        }),
+      ]),
+    );
+  });
+
+  test("the metadata is added exactly once", () => {
+    const stack = makeStack();
+    const provider = CustomResourceProvider.getOrCreateProvider(
+      stack,
+      "Custom:MyResourceType",
+      {
+        codeDirectory: TEST_HANDLER,
+        runtime: CustomResourceProviderRuntime.NODEJS_24_X,
+      },
+    );
+    expect(
+      provider.node.metadata.filter(
+        (m) =>
+          m.type ===
+          "aws:cdk:is-custom-resource-handler-customResourceProvider",
+      ),
+    ).toHaveLength(1);
+  });
+});
+
 describe("latest Lambda node runtime", () => {
+  test("fallback constant is shared by both runtime lookups", () => {
+    const stack = makeStack({ providerConfig: { region: "us-fake-1" } });
+    expect(determineLatestNodeRuntimeName(stack)).toEqual(
+      LATEST_NODE_RUNTIME_FALLBACK,
+    );
+    expect(determineLatestNodeRuntime(stack).name).toEqual(
+      LATEST_NODE_RUNTIME_FALLBACK,
+    );
+  });
+
   // Derived from region-info so future bumps do not break the expectations.
   const latest = (region: string) =>
     Fact.find(region, FactName.LATEST_NODE_RUNTIME)!;

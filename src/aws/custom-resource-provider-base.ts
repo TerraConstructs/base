@@ -104,6 +104,12 @@ export abstract class CustomResourceProviderBase extends Construct {
   ) {
     super(scope, id);
 
+    // Upstream parity: marks the construct as a custom resource handler.
+    this.node.addMetadata(
+      "aws:cdk:is-custom-resource-handler-customResourceProvider",
+      true,
+    );
+
     const stack = AwsStack.ofAwsConstruct(scope);
 
     // verify we have an index file there

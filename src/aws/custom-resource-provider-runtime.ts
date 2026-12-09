@@ -3,6 +3,7 @@
 import { FactName } from "@aws-cdk/region-info";
 import { Construct } from "constructs";
 import { AwsStack } from "./aws-stack";
+import { LATEST_NODE_RUNTIME_FALLBACK } from "./latest-node-runtime-fallback";
 
 /**
  * The name of the latest Lambda node runtime available by AWS region.
@@ -22,6 +23,6 @@ export function determineLatestNodeRuntimeName(scope: Construct): string {
   // TERRACONSTRUCTS DEVIATION: fallback is `nodejs24.x` (upstream v2.233.0: `nodejs18.x`).
   return AwsStack.ofAwsConstruct(scope).regionalFact(
     FactName.LATEST_NODE_RUNTIME,
-    "nodejs24.x",
+    LATEST_NODE_RUNTIME_FALLBACK,
   );
 }

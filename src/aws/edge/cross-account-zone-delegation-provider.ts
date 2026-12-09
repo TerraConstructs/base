@@ -66,9 +66,5 @@ export class CrossAccountZoneDelegationProvider extends CustomResourceProviderBa
       ),
       runtimeName: determineLatestNodeRuntimeName(scope),
     });
-    this.node.addMetadata(
-      "aws:cdk:is-custom-resource-handler-customResourceProvider",
-      true,
-    );
   }
 }
