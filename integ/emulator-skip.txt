@@ -17,6 +17,7 @@ compute sfn.batch-submit-job # emulator: the Step Functions batch:submitJob.sync
 edge kvs-jwt-verify # emulator: KeyValueStore returns comment "" where the provider expects null; not compared with AWS
 edge multi-zone-acm-pub-cert # emulator: the certificate stays PENDING_VALIDATION although the Route 53 records match, https://github.com/aws/aws-emulator/issues/526
 edge url-rewrite-spa # test needs a fix: the parallel subtests run after the deferred destroy
+edge zone-delegation # emulator: the provider Lambda never delivers its response, so cfncompat polls the response bucket until the apply times out; the vendored Node entrypoint PUTs the ResponseURL over https on port 443 and drops the emulator endpoint port (likely; the Python S3 notifications handler honours the full URL and passes); real AWS only
 encryption secret-attach # emulator: RDS CreateDBInstance rejects an empty engine version, https://github.com/aws/aws-emulator/issues/646
 iam managed-policy # emulator: AttachRolePolicy fails with NoSuchEntity for the AWS managed policy SecurityAudit (missing from the catalog since the bump past 1.0.598, like https://github.com/aws/aws-emulator/issues/708)
 monitoring log-group-dataprotection # emulator: PutDataProtectionPolicy rejects the policy document (400, "must include a Statement array"); not compared with AWS

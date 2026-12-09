@@ -81,6 +81,17 @@ new aws.edge.CrossAccountZoneDelegationRecord(childZone, "ZoneDelegation", {
   ttl: Duration.seconds(60),
 }).node.addDependency(delegationGrant);
 
+// TERRACONSTRUCTS DEVIATION: bound the wait for the handler response. cfncompat
+// polls the response bucket for the full ServiceTimeout (default 1h) when the
+// handler never reports back, which hangs the apply past the 30m Go test timeout.
+// A healthy run answers in seconds.
+const delegationResource = childZone.node
+  .findChild("ZoneDelegation")
+  .node.findChild("CrossAccountZoneDelegationCustomResource") as unknown as {
+  readonly resource: { serviceTimeout?: number };
+};
+delegationResource.resource.serviceTimeout = 300;
+
 // TERRACONSTRUCTS DEVIATION: look up the internal singleton provider to expose its role and log group.
 const provider = stack.node.findChild(delegationProviderId) as unknown as {
   readonly roleArn: string;
