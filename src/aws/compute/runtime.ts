@@ -3,6 +3,7 @@ import { Construct } from "constructs";
 // TODO: use @cdktn/provider-docker for bundling
 import { DockerImage } from "../../bundling";
 import { AwsStack } from "../aws-stack";
+import { LATEST_NODE_RUNTIME_FALLBACK } from "../latest-node-runtime-fallback";
 
 export interface LambdaRuntimeProps {
   /**
@@ -667,7 +668,7 @@ export function determineLatestNodeRuntime(scope: Construct): Runtime {
   // safety we also default it here.
   const runtimeName = AwsStack.ofAwsConstruct(scope).regionalFact(
     FactName.LATEST_NODE_RUNTIME,
-    Runtime.NODEJS_24_X.name,
+    LATEST_NODE_RUNTIME_FALLBACK,
   );
   return new Runtime(runtimeName, RuntimeFamily.NODEJS, {
     supportsInlineCode: true,
