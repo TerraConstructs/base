@@ -21,6 +21,11 @@
       "type": "build"
     },
     {
+      "name": "@cdktn/provider-cfncompat",
+      "version": "2.0.0",
+      "type": "build"
+    },
+    {
       "name": "@cdktn/provider-cloudinit",
       "version": "15.0.0",
       "type": "build"
@@ -209,6 +214,11 @@
     {
       "name": "@cdktn/provider-aws",
       "version": "^26.0.0",
+      "type": "peer"
+    },
+    {
+      "name": "@cdktn/provider-cfncompat",
+      "version": "^2.0.0",
       "type": "peer"
     },
     {
