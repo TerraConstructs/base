@@ -12,6 +12,7 @@ import {
 import { provider as cfncompatProvider } from "@cdktn/provider-cfncompat";
 import { provider as timeProvider } from "@cdktn/provider-time";
 import {
+  Annotations,
   TerraformStack,
   TerraformIterator,
   Token,
@@ -58,7 +59,12 @@ export interface AwsStackProps extends StackBaseProps {
    * `CustomResource` to drive the `cfncompat_custom_resource` Terraform
    * resource.
    *
-   * @default - provider configured with the stack's region
+   * Unless set here, the credential settings of `providerConfig` (`assumeRole`,
+   * `assumeRoleWithWebIdentity`, `profile`, `sharedConfigFiles`,
+   * `sharedCredentialsFiles`) are inherited, so custom resource handlers are
+   * invoked with the identity that deployed them. Keys set here win.
+   *
+   * @default - the stack's region and the AWS provider's credential settings
    */
   readonly cfncompatProviderConfig?: CfncompatProviderConfig;
 
@@ -274,11 +280,51 @@ export class AwsStack extends StackBase implements IAwsStack {
         "CfncompatProvider",
         {
           region: this.region,
+          ...this.inheritedCfncompatCredentials(),
           ...(this._cfncompatProviderConfig ?? {}),
         },
       );
     }
     return this.cfncompatProviderSingleton;
+  }
+
+  /**
+   * Credential settings the cfncompat provider takes from `providerConfig`, so it
+   * invokes handlers in the account the AWS provider deploys to.
+   */
+  private inheritedCfncompatCredentials(): Partial<CfncompatProviderConfig> {
+    const aws = this._providerConfig;
+    if (!aws) return {};
+    const explicit = this._cfncompatProviderConfig ?? {};
+    const single = <T>(name: string, value: T[] | unknown): T | undefined => {
+      if (value === undefined) return undefined;
+      if (Array.isArray(value) && value.length === 1) return value[0] as T;
+      // cfncompat takes a single block: no role chaining, no token-valued lists.
+      if (!(explicit as Record<string, unknown>)[name]) {
+        Annotations.of(this).addWarning(
+          `providerConfig.${name} cannot be inherited by the cfncompat provider (${
+            Array.isArray(value)
+              ? `${value.length} entries`
+              : "not a literal list"
+          }); set cfncompatProviderConfig.${name} explicitly.`,
+        );
+      }
+      return undefined;
+    };
+    return {
+      assumeRole: single<cfncompatProvider.CfncompatProviderAssumeRole>(
+        "assumeRole",
+        aws.assumeRole,
+      ),
+      assumeRoleWithWebIdentity:
+        single<cfncompatProvider.CfncompatProviderAssumeRoleWithWebIdentity>(
+          "assumeRoleWithWebIdentity",
+          aws.assumeRoleWithWebIdentity,
+        ),
+      profile: aws.profile,
+      sharedConfigFiles: aws.sharedConfigFiles,
+      sharedCredentialsFiles: aws.sharedCredentialsFiles,
+    };
   }
 
   /**
