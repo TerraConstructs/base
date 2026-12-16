@@ -636,7 +636,7 @@ describe("CrossAccountZoneDelegationRecord", () => {
       "Custom::CrossAccountZoneDelegationCustomResourceProvider",
     ) as CustomResourceProviderBase;
     expect(provider).toBeInstanceOf(CustomResourceProviderBase);
-    expect(provider.codeHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(provider.codeHash).toMatch(/^[0-9A-F]{32}$/);
     const template = new Template(stack);
     template.resourceCountIs(lambdaFunction.LambdaFunction, 1);
     template.expectResources(lambdaFunction.LambdaFunction).toEqual([
