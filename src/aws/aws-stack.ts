@@ -59,10 +59,11 @@ export interface AwsStackProps extends StackBaseProps {
    * `CustomResource` to drive the `cfncompat_custom_resource` Terraform
    * resource.
    *
-   * Unless set here, the credential settings of `providerConfig` (`assumeRole`,
-   * `assumeRoleWithWebIdentity`, `profile`, `sharedConfigFiles`,
-   * `sharedCredentialsFiles`) are inherited, so custom resource handlers are
-   * invoked with the identity that deployed them. Keys set here win.
+   * Unless set here, the credential settings of `providerConfig` (`accessKey`,
+   * `secretKey`, `token`, `assumeRole`, `assumeRoleWithWebIdentity`, `profile`,
+   * `sharedConfigFiles`, `sharedCredentialsFiles`) are inherited, so custom
+   * resource handlers are invoked with the identity that deployed them. Keys set
+   * here win. A role chain or token-valued role list is not inherited (warning).
    *
    * @default - the stack's region and the AWS provider's credential settings
    */
@@ -298,12 +299,16 @@ export class AwsStack extends StackBase implements IAwsStack {
     const explicit = this._cfncompatProviderConfig ?? {};
     const single = <T>(name: string, value: T[] | unknown): T | undefined => {
       if (value === undefined) return undefined;
-      if (Array.isArray(value) && value.length === 1) return value[0] as T;
+      // An unresolved list token is a one-element array at synth time, so check it first.
+      const unresolved = Token.isUnresolved(value);
+      if (!unresolved && Array.isArray(value) && value.length === 1) {
+        return value[0] as T;
+      }
       // cfncompat takes a single block: no role chaining, no token-valued lists.
       if (!(explicit as Record<string, unknown>)[name]) {
         Annotations.of(this).addWarning(
           `providerConfig.${name} cannot be inherited by the cfncompat provider (${
-            Array.isArray(value)
+            !unresolved && Array.isArray(value)
               ? `${value.length} entries`
               : "not a literal list"
           }); set cfncompatProviderConfig.${name} explicitly.`,
@@ -321,6 +326,9 @@ export class AwsStack extends StackBase implements IAwsStack {
           "assumeRoleWithWebIdentity",
           aws.assumeRoleWithWebIdentity,
         ),
+      accessKey: aws.accessKey,
+      secretKey: aws.secretKey,
+      token: aws.token,
       profile: aws.profile,
       sharedConfigFiles: aws.sharedConfigFiles,
       sharedCredentialsFiles: aws.sharedCredentialsFiles,

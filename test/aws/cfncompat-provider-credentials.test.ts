@@ -1,5 +1,5 @@
 // tcons-only: the cfncompat provider inherits the AWS provider's credential settings
-import { App, Testing } from "cdktn";
+import { App, Fn, Testing, Token } from "cdktn";
 import "cdktn/lib/testing/adapters/jest";
 import { AwsStack, AwsStackProps } from "../../src/aws/aws-stack";
 import { CustomResource } from "../../src/aws/custom-resource";
@@ -28,6 +28,7 @@ describe("cfncompat provider credentials", () => {
         assumeRole: [{ roleArn: ROLE, sessionName: "tf", externalId: "ext" }],
         profile: "deploy",
         sharedConfigFiles: ["/etc/aws/config"],
+        sharedCredentialsFiles: ["/etc/aws/credentials"],
       },
     });
     expect(config).toEqual({
@@ -35,8 +36,48 @@ describe("cfncompat provider credentials", () => {
       assume_role: { role_arn: ROLE, session_name: "tf", external_id: "ext" },
       profile: "deploy",
       shared_config_files: ["/etc/aws/config"],
+      shared_credentials_files: ["/etc/aws/credentials"],
     });
   });
+
+  test("inherits direct and session credentials", () => {
+    const { config } = cfncompatProvider({
+      providerConfig: {
+        region: "us-east-1",
+        accessKey: "AKIAEXAMPLE",
+        secretKey: "secret",
+        token: "session-token",
+      },
+    });
+    expect(config).toEqual({
+      region: "us-east-1",
+      access_key: "AKIAEXAMPLE",
+      secret_key: "secret",
+      token: "session-token",
+    });
+  });
+
+  test.each(["assumeRole", "assumeRoleWithWebIdentity"])(
+    "a token-valued %s list is not inherited and warns",
+    (name) => {
+      const app: App = Testing.app();
+      const stack = new AwsStack(app, "TestStack", {
+        providerConfig: {
+          region: "us-east-1",
+          [name]: Token.asList(Fn.jsondecode("[]")) as any,
+        },
+      });
+      new CustomResource(stack, "MyCustomResource", {
+        serviceToken: "MyServiceToken",
+      });
+      const config = JSON.parse(Testing.synth(stack)).provider.cfncompat[0];
+      expect(Object.keys(config)).toEqual(["region"]);
+      Annotations.fromStack(stack).hasWarnings({
+        constructPath: "TestStack",
+        message: `providerConfig.${name} cannot be inherited by the cfncompat provider (not a literal list); set cfncompatProviderConfig.${name} explicitly.`,
+      });
+    },
+  );
 
   test("inherits assumeRoleWithWebIdentity", () => {
     const { config } = cfncompatProvider({
