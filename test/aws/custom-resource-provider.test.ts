@@ -524,7 +524,7 @@ describe("custom resource provider", () => {
     );
 
     // THEN
-    expect(p1.codeHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(p1.codeHash).toMatch(/^[0-9A-F]{32}$/);
     expect(new Set([p1.codeHash, p2.codeHash, p3.codeHash]).size).toEqual(3);
     const template = new Template(stack);
     template.resourceCountIs(s3Object.S3Object, 3);
