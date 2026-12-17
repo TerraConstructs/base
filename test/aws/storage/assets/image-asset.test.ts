@@ -300,15 +300,15 @@ describe("image asset", () => {
       buildSsh: "default",
     });
 
-    expect(asset1.assetHash).toEqual("49B18BE7DC808547C022850FCD8C5F73");
-    expect(asset2.assetHash).toEqual("BA2DE669259E6DE7D72CBEE98CB2D152");
-    expect(asset3.assetHash).toEqual("FAC762ADA2EA0E75B275A89F5FDAEFAA");
-    expect(asset4.assetHash).toEqual("52FE5A5F502420F8E420930AC2CF19A9");
-    expect(asset5.assetHash).toEqual("1D08F5055F6AFC795AB6715C7880B8CB");
-    expect(asset6.assetHash).toEqual("A241BFF1C2A46040CBC27CA845920AF4");
-    expect(asset7.assetHash).toEqual("8A5782A87FC8B1EA53EEC36DE197A982");
-    expect(asset8.assetHash).toEqual("344D9BE767130BD971666D5A3D4AC93A");
-    expect(asset9.assetHash).toEqual("0A32722F6BC9AC60779139CFFCDC6CDE");
+    expect(asset1.assetHash).toEqual("B9F1B7E603E86519EB062D5FAEDE1C2D");
+    expect(asset2.assetHash).toEqual("6947212731CF809D548F127F19F708C1");
+    expect(asset3.assetHash).toEqual("5A9FF07E4CEE5C43FB3F5BC57D700BD1");
+    expect(asset4.assetHash).toEqual("7E17BC0D931131A621C8FF4BB873B8A3");
+    expect(asset5.assetHash).toEqual("3781065EB8886B6F266537BED30A0D2F");
+    expect(asset6.assetHash).toEqual("232A6692F16F283DD33AAE99D84E2AED");
+    expect(asset7.assetHash).toEqual("E47C3C7CDF10FEFBAA112CD3462274D5");
+    expect(asset8.assetHash).toEqual("C1B3584AE264E54A52284AB9CB293E91");
+    expect(asset9.assetHash).toEqual("EB336771A643264C57FC2E9AF8E188E8");
   });
 
   // testDeprecated("repositoryName is included in the asset id", () => {

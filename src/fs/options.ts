@@ -114,7 +114,16 @@ interface ExtraHashOptions {
 /**
  * Options related to calculating source hash.
  */
-export interface FingerprintOptions extends CopyOptions, ExtraHashOptions {}
+export interface FingerprintOptions extends CopyOptions, ExtraHashOptions {
+  /**
+   * Hash a directory as the zip archive it is packed into, which has no
+   * directory entries: empty directories do not affect the hash.
+   *
+   * @default - false; `AssetStaging` defaults to true, matching the zip it
+   * registers for a directory
+   */
+  readonly archive?: boolean;
+}
 
 /**
  * Options related to calculating source hash.

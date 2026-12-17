@@ -1,24 +1,20 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
-import * as path from "path";
-import { IgnoreStrategy } from "./ignore";
 import { FingerprintOptions } from "./options";
+import { StagedEntry, stagedEntries } from "./staged-tree";
 
-// Ported verbatim from cdktn's `private/fs.ts` `hashPath`/`legacyHashPath`
-// (the scheme `TerraformAsset`/`AssetStaging` actually produce with no
-// `cdktn:canonicalAssetHashes` context flag set), so TerraConstructs' own
-// asset hashes line up with what consuming cdktn's native asset hashing
-// would produce for the same source tree.
+// cdktn's canonical asset hash (`canonicalAssetHashes`), taken over the tree
+// as `copyDirectory` stages it, so the hash covers exactly what is shipped and
+// equals what cdktn computes for that staged tree.
 
 const HASH_LEN = 32;
-const SYMLINK_HASH_TAG = "cdktn/asset-hash/symlinks/v1\0";
+const PERM_MASK = 0o7777;
+const READ_CHUNK = 64 * 1024;
 
 /**
  * Clears the fingerprint cache.
  *
- * @deprecated no-op: cdktn's hashing scheme streams raw file bytes through a
- * single ongoing digest, so there is no per-file hash to cache. Kept so
- * existing call sites don't need to change.
+ * @deprecated no-op: file contents are no longer cached between fingerprints.
  */
 export function clearLargeFileFingerprintCache() {
   // no-op
@@ -27,10 +23,9 @@ export function clearLargeFileFingerprintCache() {
 /**
  * Produces fingerprint based on the contents of a single file or an entire directory tree.
  *
- * Matches cdktn's `TerraformAsset`/`AssetStaging` default (legacy, non-canonical)
- * hash: MD5 over raw file bytes, walked in natural directory order, with
- * symlinks hashed by path+target into a separate digest folded in only when
- * the tree actually contains symlinks.
+ * Equals cdktn's canonical asset hash of the directory as `copyDirectory`
+ * stages it: symlinks are followed per `options.follow`, excluded entries are
+ * left out, and every entry is framed with its relative path and mode.
  *
  * The fingerprint will also include an extra string if defined in `options.extraHash`.
  *
@@ -41,35 +36,26 @@ export function fingerprint(
   fileOrDirectory: string,
   options: FingerprintOptions = {},
 ) {
-  // Resolve symlinks in the initial path (for example, the root directory
-  // might be symlinked). It's important that we know the absolute path, so we
-  // can judge if further symlinks inside the target directory are within the
-  // target or not (if we don't resolve, we would test w.r.t. the wrong path).
-  fileOrDirectory = fs.realpathSync(fileOrDirectory);
+  const hash = crypto.createHash("md5");
+  const rootStat = fs.statSync(fileOrDirectory);
 
-  const ignoreStrategy = IgnoreStrategy.fromCopyOptions(
-    options,
-    fileOrDirectory,
-  );
+  if (rootStat.isDirectory()) {
+    for (const entry of stagedEntries(fileOrDirectory, options)) {
+      hashEntry(hash, entry, options.archive ?? false);
+    }
+  } else if (rootStat.isFile()) {
+    hashEntry(
+      hash,
+      { kind: "file", relPath: "", source: fileOrDirectory, stat: rootStat },
+      false,
+    );
+  } else {
+    throw new Error(
+      `Unable to hash ${fileOrDirectory}: it is neither a file nor a directory`,
+    );
+  }
 
-  const content = crypto.createHash("md5");
-  const links = crypto.createHash("md5");
-  let linkCount = 0;
-
-  _processFileOrDirectory(fileOrDirectory, "", true);
-
-  const baseDigest =
-    linkCount === 0
-      ? content.digest("hex")
-      : crypto
-          .createHash("md5")
-          .update(SYMLINK_HASH_TAG)
-          .update(content.digest("hex"))
-          .update(links.digest("hex"))
-          .digest("hex");
-
-  const baseHash = baseDigest.slice(0, HASH_LEN).toUpperCase();
-
+  const baseHash = hash.digest("hex").slice(0, HASH_LEN).toUpperCase();
   if (!options.extraHash) {
     return baseHash;
   }
@@ -81,36 +67,51 @@ export function fingerprint(
     .digest("hex")
     .slice(0, HASH_LEN)
     .toUpperCase();
+}
 
-  // Walk `p`, feeding file contents and symlink metadata into the enclosing
-  // accumulators. `relPath` is the `/`-separated path of `p` relative to
-  // `fileOrDirectory`. A symlink is only followed at the root, matching how
-  // the asset's own path is resolved when the artifact is read/emitted.
-  function _processFileOrDirectory(
-    p: string,
-    relPath: string,
-    isRoot: boolean = false,
-  ) {
-    const stat = isRoot ? fs.statSync(p) : fs.lstatSync(p);
-
-    if (stat.isSymbolicLink()) {
-      links.update(`${relPath}\0${fs.readlinkSync(p)}\0`);
-      linkCount++;
-    } else if (stat.isFile()) {
-      content.update(fs.readFileSync(p));
-    } else if (stat.isDirectory()) {
-      for (const filename of fs.readdirSync(p)) {
-        const entryRelPath = relPath ? `${relPath}/${filename}` : filename;
-        const childPath = path.join(p, filename);
-        if (!ignoreStrategy.ignores(path.join(fileOrDirectory, entryRelPath))) {
-          _processFileOrDirectory(childPath, entryRelPath);
-        }
+function hashEntry(hash: crypto.Hash, entry: StagedEntry, archive: boolean) {
+  switch (entry.kind) {
+    case "dir":
+      // A zip archive carries no directory entries, so its hash omits them too.
+      if (!archive) {
+        hash.update(`D ${entry.relPath}\0`);
       }
-    } else {
-      throw new Error(
-        `Unable to hash ${p}: it is neither a file nor a directory`,
+      return;
+    case "link": {
+      const target = Buffer.from(entry.target);
+      hash.update(
+        `L ${permissions(entry.stat)} ${entry.relPath}\0${target.length}\0`,
       );
+      hash.update(target);
+      return;
     }
+    case "file": {
+      hash.update(
+        `F ${permissions(entry.stat)} ${entry.relPath}\0${entry.stat.size}\0`,
+      );
+      hashFileContents(hash, entry.source);
+      return;
+    }
+  }
+}
+
+// Octal permission bits, as cdktn preserves them in the zip it packs.
+function permissions(stat: fs.Stats): string {
+  // eslint-disable-next-line no-bitwise
+  return (stat.mode & PERM_MASK).toString(8);
+}
+
+// Streamed rather than read whole, so multi-GB files in Docker contexts hash fine.
+function hashFileContents(hash: crypto.Hash, file: string) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const buffer = Buffer.alloc(READ_CHUNK);
+    let read: number;
+    while ((read = fs.readSync(fd, buffer, 0, READ_CHUNK, null)) !== 0) {
+      hash.update(buffer.subarray(0, read));
+    }
+  } finally {
+    fs.closeSync(fd);
   }
 }
 
