@@ -1,5 +1,7 @@
 #!/bin/bash
 set -euo pipefail
+# Outputs are asset-hashed, and the hash includes file modes.
+umask 022
 # stub for the `docker` executable. it is used as CDK_DOCKER when executing unit
 # tests in `test.staging.ts` This variant is specific for tests that use the docker copy method for files, instead of bind mounts
 
