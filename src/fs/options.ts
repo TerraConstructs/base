@@ -84,7 +84,7 @@ export interface CopyOptions extends FileOptions {
   /**
    * A strategy for how to handle symlinks.
    *
-   * @default SymlinkFollowMode.NEVER
+   * @default SymlinkFollowMode.EXTERNAL
    */
   readonly follow?: SymlinkFollowMode;
 }
@@ -96,7 +96,7 @@ export interface FileCopyOptions extends FileOptions {
   /**
    * A strategy for how to handle symlinks.
    *
-   * @default SymlinkFollowMode.NEVER
+   * @default SymlinkFollowMode.EXTERNAL
    */
   readonly followSymlinks?: SymlinkFollowMode;
 }
