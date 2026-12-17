@@ -1,14 +1,14 @@
 // TerraConstructs-specific staging tests
-// Most asset staging functionality is tested in cdktn at:
-// /Users/admin/projects/public/cdk-terrain/packages/cdktn/test/asset-staging.test.ts
+// Asset staging itself is tested in cdktn (packages/cdktn/test/asset-staging.test.ts).
 //
 // This file only tests TerraConstructs-specific behavior:
-// 1. SHA256 hashing (vs cdktn's MD5), via `resolveSha256AssetHash`
-// 2. AWS CDK compatibility for custom hash handling
+// 1. The asset key `resolveSha256AssetHash` computes: base's canonical
+//    fingerprint, pinned to the keys #166's AssetStaging produced
+// 2. Custom hash handling
 // 3. The OUTPUT-hash bundler dedup cache
 
-import * as crypto from "crypto";
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import { App, BundleResult, Testing } from "cdktn";
 import {
@@ -27,9 +27,10 @@ const TEST_APPDIR = path.join(__dirname, "fixtures", "app");
 const TEST_STAGING_DIR = path.join(TEST_APPDIR, "cdktf.out", "assets");
 
 const FIXTURE_TEST1_DIR = path.join(__dirname, "fs", "fixtures", "test1");
-// TerraConstructs uses SHA256 (64 chars) instead of cdktn's MD5 (32 chars uppercase)
-const FIXTURE_TEST1_HASH_SHA256 =
-  "2f37f937c51e2c191af66acf9b09f548926008ec68c575bd2ee54b6e997c0e00";
+// The keys #166's AssetStaging gave this fixture (ZIP_DIRECTORY, archive framing)
+const FIXTURE_TEST1_HASH = "49A846616BFA714D4B9E01C174BD9081";
+const FIXTURE_TEST1_EXTRA_HASH = "C5EBF4B80E7334D68E005E6CE4B9063E";
+const CUSTOM_HASH = "C11468A636006F7D2BCB6E5227F78C74"; // md5 of 'my-custom-hash'
 
 describe("TerraConstructs asset hashing", () => {
   let stack: MyStack;
@@ -55,73 +56,56 @@ describe("TerraConstructs asset hashing", () => {
     }
   });
 
-  describe("SHA256 hashing (AWS CDK compatibility)", () => {
-    test("uses SHA256 hash instead of MD5", () => {
-      // WHEN
+  describe("asset key (same as #166)", () => {
+    test("a zipped directory keeps #166's key", () => {
       const resolved = resolveSha256AssetHash({
         sourcePath: FIXTURE_TEST1_DIR,
+        archive: true,
       });
 
-      // THEN - TerraConstructs uses SHA256 (64 chars lowercase)
-      expect(resolved.assetHash).toHaveLength(64);
-      expect(resolved.assetHash).toEqual(FIXTURE_TEST1_HASH_SHA256);
-      expect(resolved.assetHash).toMatch(/^[a-f0-9]{64}$/);
+      expect(resolved.assetHash).toEqual(FIXTURE_TEST1_HASH);
       expect(resolved.assetHashType).toEqual(AssetHashType.CUSTOM);
     });
 
-    test("SHA256 hash is consistent across runs", () => {
-      // WHEN
-      const resolved1 = resolveSha256AssetHash({
+    test("extraHash keeps #166's key", () => {
+      const withExtra = resolveSha256AssetHash({
         sourcePath: FIXTURE_TEST1_DIR,
-      });
-      const resolved2 = resolveSha256AssetHash({
-        sourcePath: FIXTURE_TEST1_DIR,
+        archive: true,
+        extraHash: "boom",
       });
 
-      // THEN
-      expect(resolved1.assetHash).toEqual(resolved2.assetHash);
-      expect(resolved1.assetHash).toEqual(FIXTURE_TEST1_HASH_SHA256);
+      expect(withExtra.assetHash).toEqual(FIXTURE_TEST1_EXTRA_HASH);
     });
 
-    test("CUSTOM hash type hashes the provided value with SHA256", () => {
-      // AWS CDK behavior: custom hash values are themselves hashed with SHA256
-      const customValue = "my-custom-hash";
-      const expectedHash = crypto
-        .createHash("sha256")
-        .update(customValue)
-        .digest("hex");
-
-      // WHEN
+    test("a custom hash keeps #166's key", () => {
       const resolved = resolveSha256AssetHash({
         sourcePath: FIXTURE_TEST1_DIR,
-        assetHash: customValue,
+        assetHash: "my-custom-hash",
         assetHashType: AssetHashType.CUSTOM,
       });
 
-      // THEN
-      expect(resolved.assetHash).toEqual(expectedHash);
-      expect(resolved.assetHash).toHaveLength(64);
+      expect(resolved.assetHash).toEqual(CUSTOM_HASH);
     });
 
-    test("extraHash is included in SHA256 calculation", () => {
-      // WHEN
-      const withoutExtra = resolveSha256AssetHash({
-        sourcePath: FIXTURE_TEST1_DIR,
+    test("a deferred bundler's key changes the SOURCE key", () => {
+      const bundler = (bundlerKey: string) => ({
+        bundlerKey,
+        bundle: () => BundleResult.declined(),
       });
-      const withExtra = resolveSha256AssetHash({
-        sourcePath: FIXTURE_TEST1_DIR,
-        extraHash: "extra-data",
-      });
+      const hashWith = (key: string) =>
+        resolveSha256AssetHash({
+          sourcePath: FIXTURE_TEST1_DIR,
+          archive: true,
+          bundler: bundler(key),
+        }).assetHash;
 
-      // THEN
-      expect(withoutExtra.assetHash).not.toEqual(withExtra.assetHash);
-      expect(withoutExtra.assetHash).toEqual(FIXTURE_TEST1_HASH_SHA256);
-      expect(withExtra.assetHash).toHaveLength(64);
+      expect(hashWith("a")).not.toEqual(hashWith("b"));
+      expect(hashWith("a")).not.toEqual(FIXTURE_TEST1_HASH);
     });
   });
 
   describe("OUTPUT hash type caching", () => {
-    test("dedups an identical bundle and still produces a SHA256 hash", () => {
+    test("dedups an identical bundle and keys both assets on the output", () => {
       const fingerPrintSpy = jest.spyOn(FileSystem, "fingerprint");
 
       const bundle = jest.fn((options: { outputDir: string }) => {
@@ -162,16 +146,18 @@ describe("TerraConstructs asset hashing", () => {
       resolved2.finalize(asset2);
 
       // THEN - the real bundler only ran once (second instance hit the
-      // cache), but both ended up with the same SHA256-hashed assetHash.
+      // cache), but both ended up with the key of the bundled output.
       expect(bundle).toHaveBeenCalledTimes(1);
       expect(asset1.assetHash).toEqual(asset2.assetHash);
-      expect(asset1.assetHash).toMatch(/^[a-f0-9]{64}$/);
+      const output = fs.mkdtempSync(path.join(os.tmpdir(), "expected-"));
+      fs.writeFileSync(path.join(output, "bundle.js"), "bundled content");
+      expect(asset1.assetHash).toEqual(FileSystem.fingerprint(output));
       expect(fingerPrintSpy.mock.calls.length).toBeGreaterThan(0);
     });
   });
 
   describe("TerraformAsset.path AWS CDK compatibility", () => {
-    test("path is relative and includes the SHA256 hash", () => {
+    test("path is relative and includes the asset key", () => {
       // WHEN
       const resolved = resolveSha256AssetHash({
         sourcePath: FIXTURE_TEST1_DIR,
@@ -185,7 +171,7 @@ describe("TerraConstructs asset hashing", () => {
 
       // THEN
       expect(asset.path).toContain("assets");
-      expect(asset.path).toContain(FIXTURE_TEST1_HASH_SHA256);
+      expect(asset.path).toContain(resolved.assetHash!);
       expect(path.isAbsolute(asset.path)).toBe(false);
     });
   });

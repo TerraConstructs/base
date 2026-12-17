@@ -10,7 +10,7 @@ import { customResource as cfncompatCustomResource } from "@cdktn/provider-cfnco
 import { sleep } from "@cdktn/provider-time";
 import { App, Testing, Token } from "cdktn";
 import "cdktn/lib/testing/adapters/jest";
-import { AssetStaging, Duration } from "../../../src";
+import { Duration, TerraformAsset } from "../../../src";
 import {
   edge,
   iam,
@@ -144,6 +144,11 @@ describe("DnsZone", () => {
     }).toThrow("Only one of");
   });
 });
+
+// The directory base hands to TerraformAsset, which zips it at synth time.
+function stagedSource(asset: TerraformAsset): string {
+  return (asset as unknown as { sourcePath: string }).sourcePath;
+}
 
 // AssetStaging stages next to cdktf.json (tcons-staging/ is gitignored).
 const CDKTFJSON_PATH = path.join(__dirname, "fixtures", "cdktf.json");
@@ -704,14 +709,14 @@ describe("CrossAccountZoneDelegationRecord", () => {
     const provider = stack.node.tryFindChild(
       "Custom::CrossAccountZoneDelegationCustomResourceProvider",
     ) as CustomResourceProviderBase;
-    const staging = provider.node.tryFindChild("Staging") as AssetStaging;
-    expect(staging).toBeInstanceOf(AssetStaging);
-    expect(fs.readdirSync(staging.absoluteStagedPath).sort()).toEqual([
+    const staging = provider.node.tryFindChild("Staging") as TerraformAsset;
+    expect(staging).toBeInstanceOf(TerraformAsset);
+    expect(fs.readdirSync(stagedSource(staging)).sort()).toEqual([
       "__entrypoint__.js",
       "index.js",
     ]);
     const handlerCode = fs.readFileSync(
-      path.join(staging.absoluteStagedPath, "index.js"),
+      path.join(stagedSource(staging), "index.js"),
       "utf-8",
     );
     expect(handlerCode).toContain("cross-account-zone-delegation-");

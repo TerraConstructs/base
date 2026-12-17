@@ -1,6 +1,8 @@
-// TerraConstructs-specific SHA256 asset hashing, layered on top of cdktn's
-// TerraformAsset/AssetStaging (which hash with MD5 by default) to maintain
-// AWS CDK hash compatibility.
+// TerraConstructs-specific asset hashing, layered on top of cdktn's
+// TerraformAsset/AssetStaging. Base computes the key itself with
+// `FileSystem.fingerprint`, which is cdktn's canonical asset hash (#166), so
+// keys do not depend on whether the app enables `canonicalAssetHashes`.
+// The "Sha256" names below are historical: the hash is MD5-based.
 //
 // cdktn's `AssetStaging` defers writing staged content to disk until the
 // owning stack's synth-time `onSynthesize` pass, and no longer exposes an
@@ -59,6 +61,18 @@ function sha256(input: string): string {
 }
 
 /**
+ * MD5 fold, truncated to 32 and uppercased: #166's (and cdktn's) convention
+ * for a hash derived from another value.
+ */
+function md5Fold(value: string, extra?: string): string {
+  const hash = crypto.createHash("md5").update(value);
+  if (extra) {
+    hash.update(extra);
+  }
+  return hash.digest("hex").slice(0, 32).toUpperCase();
+}
+
+/**
  * Wraps a user-supplied bundler for `OUTPUT` hashing: dedups identical
  * builds via `OUTPUT_BUNDLE_CACHE` and captures a SHA256 fingerprint of the
  * produced directory (AWS CDK compatibility; cdktn's own `assetHash` is
@@ -66,12 +80,18 @@ function sha256(input: string): string {
  */
 class CapturingOutputBundler implements IAssetBundler {
   public readonly bundlerKey?: string;
+  public readonly outputFileName?: string;
   private hash?: string;
 
   constructor(
     private readonly inner: IAssetBundler,
     private readonly cacheKey: string,
+    private readonly fingerprintOptions: {
+      readonly archive: boolean;
+      readonly extraHash?: string;
+    },
   ) {
+    this.outputFileName = inner.outputFileName;
     this.bundlerKey = inner.bundlerKey;
   }
 
@@ -101,7 +121,14 @@ class CapturingOutputBundler implements IAssetBundler {
     }
 
     const produced = result.path!;
-    const digest = FileSystem.fingerprint(produced);
+    // Same framing as #166's AssetStaging OUTPUT hash: the produced tree,
+    // archive framing when it ships zipped, extraHash folded in.
+    const digest = FileSystem.fingerprint(produced, {
+      archive:
+        this.fingerprintOptions.archive &&
+        result.outputType !== BundleOutputType.FILE,
+      extraHash: this.fingerprintOptions.extraHash,
+    });
 
     const scratch = fs.mkdtempSync(
       path.join(os.tmpdir(), "tcons-bundle-cache-"),
@@ -136,6 +163,13 @@ export interface Sha256AssetHashOptions {
   readonly assetHash?: string;
   readonly assetHashType?: AssetHashType;
   readonly bundler?: IAssetBundler;
+  /**
+   * Hash a directory as cdktn's ARCHIVE packaging does (no directory
+   * records). Set it when the asset is zipped.
+   *
+   * @default false
+   */
+  readonly archive?: boolean;
 }
 
 /**
@@ -193,9 +227,13 @@ export function resolveSha256AssetHash(
         exclude: props.exclude,
         extraHash: props.extraHash,
         bundlerKey: props.bundler.bundlerKey,
+        archive: props.archive ?? false,
       }),
     );
-    const capturing = new CapturingOutputBundler(props.bundler, cacheKey);
+    const capturing = new CapturingOutputBundler(props.bundler, cacheKey, {
+      archive: props.archive ?? false,
+      extraHash: props.extraHash,
+    });
     return {
       assetHashType: AssetHashType.OUTPUT,
       bundler: capturing,
@@ -219,7 +257,7 @@ export function resolveSha256AssetHash(
       );
     }
     return {
-      assetHash: sha256(props.assetHash),
+      assetHash: md5Fold(props.assetHash, props.bundler?.bundlerKey),
       assetHashType: AssetHashType.CUSTOM,
       bundler: props.bundler,
       finalize: () => {},
@@ -229,12 +267,16 @@ export function resolveSha256AssetHash(
   // SOURCE (default): hash the source for AWS CDK compatibility. The
   // bundler (if any) still runs, deferred, when the asset stages.
   const sourcePath = path.resolve(props.sourcePath);
-  const sha256Hash = FileSystem.fingerprint(sourcePath, {
+  const sourceHash = FileSystem.fingerprint(sourcePath, {
     exclude: props.exclude,
     extraHash: props.extraHash,
+    archive: props.archive ?? false,
   });
   return {
-    assetHash: sha256Hash,
+    // A deferred bundler's identity can only reach the key by folding it in.
+    assetHash: props.bundler
+      ? md5Fold(sourceHash, props.bundler.bundlerKey)
+      : sourceHash,
     assetHashType: AssetHashType.CUSTOM,
     bundler: props.bundler,
     finalize: () => {},

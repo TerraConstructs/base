@@ -162,6 +162,7 @@ export class Asset extends Construct implements cdk.IAsset {
 
     const resolved = cdk.resolveSha256AssetHash({
       sourcePath: resolvedPath,
+      archive: isDirectory,
       exclude: props.exclude,
       extraHash: props.extraHash,
       assetHash: props.assetHash ?? props.sourceHash,

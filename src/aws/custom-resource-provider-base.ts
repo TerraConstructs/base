@@ -327,7 +327,10 @@ export abstract class CustomResourceProviderBase extends Construct {
     // `stack.addFileAsset` with `deployTime: true`. `TerraformAsset` copies
     // the source at synth time (not in its constructor), so the temporary
     // directory must outlive this call and is not removed here.
-    const resolved = resolveSha256AssetHash({ sourcePath: stagingDirectory });
+    const resolved = resolveSha256AssetHash({
+      sourcePath: stagingDirectory,
+      archive: true,
+    });
     const staging = new TerraformAsset(this, "Staging", {
       path: stagingDirectory,
       type: AssetType.ARCHIVE,
