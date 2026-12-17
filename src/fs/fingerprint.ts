@@ -1,5 +1,6 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
+import * as path from "path";
 import { FingerprintOptions } from "./options";
 import { StagedEntry, stagedEntries } from "./staged-tree";
 
@@ -9,6 +10,7 @@ import { StagedEntry, stagedEntries } from "./staged-tree";
 
 const HASH_LEN = 32;
 const PERM_MASK = 0o7777;
+const LINK_MODE = "777";
 const READ_CHUNK = 64 * 1024;
 
 /**
@@ -40,13 +42,15 @@ export function fingerprint(
   const rootStat = fs.statSync(fileOrDirectory);
 
   if (rootStat.isDirectory()) {
-    for (const entry of stagedEntries(fileOrDirectory, options)) {
-      hashEntry(hash, entry, options.archive ?? false);
+    const root = fs.realpathSync(fileOrDirectory);
+    for (const entry of stagedEntries(root, options)) {
+      hashEntry(hash, entry, root, options.archive ?? false);
     }
   } else if (rootStat.isFile()) {
     hashEntry(
       hash,
       { kind: "file", relPath: "", source: fileOrDirectory, stat: rootStat },
+      fileOrDirectory,
       false,
     );
   } else {
@@ -69,7 +73,12 @@ export function fingerprint(
     .toUpperCase();
 }
 
-function hashEntry(hash: crypto.Hash, entry: StagedEntry, archive: boolean) {
+function hashEntry(
+  hash: crypto.Hash,
+  entry: StagedEntry,
+  root: string,
+  archive: boolean,
+) {
   switch (entry.kind) {
     case "dir":
       // A zip archive carries no directory entries, so its hash omits them too.
@@ -78,10 +87,10 @@ function hashEntry(hash: crypto.Hash, entry: StagedEntry, archive: boolean) {
       }
       return;
     case "link": {
-      const target = Buffer.from(entry.target);
-      hash.update(
-        `L ${permissions(entry.stat)} ${entry.relPath}\0${target.length}\0`,
-      );
+      const target = Buffer.from(canonicalLinkTarget(root, entry));
+      // Fixed mode: a symlink's own mode is 0777 on Linux but follows umask
+      // on macOS, and must not make the same tree hash differently.
+      hash.update(`L ${LINK_MODE} ${entry.relPath}\0${target.length}\0`);
       hash.update(target);
       return;
     }
@@ -93,6 +102,25 @@ function hashEntry(hash: crypto.Hash, entry: StagedEntry, archive: boolean) {
       return;
     }
   }
+}
+
+// The link target as cdktn (>= 0.25.1) frames it once the tree is staged:
+// root-relative when it stays inside, raw text when it is a POSIX absolute
+// path, otherwise relative to the link's own directory.
+function canonicalLinkTarget(
+  root: string,
+  link: { relPath: string; target: string },
+): string {
+  if (path.posix.isAbsolute(link.target)) {
+    return link.target;
+  }
+  const linkDir = path.join(root, path.posix.dirname(link.relPath));
+  const resolved = path.resolve(linkDir, link.target);
+  const fromRoot = path.relative(root, resolved);
+  const withinRoot = fromRoot !== ".." && !fromRoot.startsWith(`..${path.sep}`);
+  return (withinRoot ? fromRoot : path.relative(linkDir, resolved))
+    .split(path.sep)
+    .join("/");
 }
 
 // Octal permission bits, as cdktn preserves them in the zip it packs.
