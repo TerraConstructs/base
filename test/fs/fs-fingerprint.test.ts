@@ -232,6 +232,44 @@ describe("fs fingerprint", () => {
       expect(afterChange).toEqual(original);
     });
 
+    test("hashes an in-root link by the file it resolves to, not its spelling", () => {
+      // GIVEN two trees whose nested link reaches the same file differently
+      const fingerprintWithLink = (linkText: string) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
+        fs.mkdirSync(path.join(dir, "sub"));
+        fs.writeFileSync(path.join(dir, "target.txt"), "target");
+        fs.symlinkSync(linkText, path.join(dir, "sub", "link.txt"));
+        return FileSystem.fingerprint(dir);
+      };
+
+      // THEN
+      expect(fingerprintWithLink("./../target.txt")).toEqual(
+        fingerprintWithLink("../target.txt"),
+      );
+      expect(fingerprintWithLink("../sub/../target.txt")).toEqual(
+        fingerprintWithLink("../target.txt"),
+      );
+    });
+
+    // Only macOS lets a symlink's own mode vary (Linux always reports 0777).
+    (process.platform === "darwin" ? test : test.skip)(
+      "does not change with a kept symlink's own mode",
+      () => {
+        // GIVEN
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
+        fs.writeFileSync(path.join(dir, "target.txt"), "target");
+        fs.symlinkSync("target.txt", path.join(dir, "link.txt"));
+        fs.lchmodSync(path.join(dir, "link.txt"), 0o755);
+        const before = FileSystem.fingerprint(dir);
+
+        // WHEN
+        fs.lchmodSync(path.join(dir, "link.txt"), 0o777);
+
+        // THEN
+        expect(FileSystem.fingerprint(dir)).toEqual(before);
+      },
+    );
+
     test("changes when an un-followed symlink's target changes", () => {
       // GIVEN
       const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));

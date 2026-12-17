@@ -41,6 +41,7 @@ describe("fingerprint parity with cdktn canonicalAssetHashes", () => {
     type: AssetType,
     extraHash?: string,
   ): string {
+    normalizeLinkModes(dir);
     const app = Testing.stubVersion(
       new App({
         outdir: path.join(workspace, "cdktf.out"),
@@ -50,6 +51,22 @@ describe("fingerprint parity with cdktn canonicalAssetHashes", () => {
     const stack = new TerraformStack(app, "stack");
     return new TerraformAsset(stack, "asset", { path: dir, type, extraHash })
       .assetHash;
+  }
+
+  // cdktn frames a link with its lstat mode: always 0777 on Linux, umask-derived
+  // on macOS. Base frames links as 0777 everywhere, so give macOS links that mode.
+  function normalizeLinkModes(dir: string) {
+    if (process.platform !== "darwin") {
+      return;
+    }
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const entryPath = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        fs.lchmodSync(entryPath, 0o777);
+      } else if (entry.isDirectory()) {
+        normalizeLinkModes(entryPath);
+      }
+    }
   }
 
   test("an AssetStaging hash equals cdktn's ARCHIVE hash of the staged directory", () => {
