@@ -508,9 +508,12 @@ export class DockerImageAsset extends Construct implements IAsset {
     let sourceExclude: string[] | undefined = exclude;
     if (exclude.some((pattern) => pattern.startsWith("!"))) {
       sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), "tcons-dockerignore-"));
+      // This copy is base's own, so it follows links per `followSymlinks`
+      // (cdktn core would keep them as links).
       FileSystem.copyDirectory(dir, sourceDir, {
         exclude,
         ignoreMode: IgnoreMode.DOCKER,
+        follow: props.followSymlinks,
       });
       sourceExclude = undefined;
     }
@@ -567,6 +570,7 @@ export class DockerImageAsset extends Construct implements IAsset {
 
     const resolved = resolveSha256AssetHash({
       sourcePath: sourceDir,
+      follow: props.followSymlinks,
       exclude: sourceExclude,
       extraHash: resolvedExtraHash,
     });

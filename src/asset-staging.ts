@@ -31,7 +31,7 @@ import type {
   BundleOptions,
   IAssetPackaging,
 } from "cdktn";
-import { FileSystem } from "./fs";
+import { FileSystem, SymlinkFollowMode } from "./fs";
 
 export { AssetPackaging, TerraformAsset, AssetType };
 export type { IAssetPackaging };
@@ -170,6 +170,13 @@ export interface Sha256AssetHashOptions {
    * @default false
    */
   readonly archive?: boolean;
+  /**
+   * How the source walk treats symlinks for a `SOURCE` key. Set it to the
+   * mode the asset ships its links with.
+   *
+   * @default SymlinkFollowMode.EXTERNAL
+   */
+  readonly follow?: SymlinkFollowMode;
 }
 
 /**
@@ -271,10 +278,11 @@ export function resolveSha256AssetHash(
     exclude: props.exclude,
     extraHash: props.extraHash,
     archive: props.archive ?? false,
+    follow: props.follow,
   });
   return {
     // A deferred bundler's identity can only reach the key by folding it in.
-    assetHash: props.bundler
+    assetHash: props.bundler?.bundlerKey
       ? md5Fold(sourceHash, props.bundler.bundlerKey)
       : sourceHash,
     assetHashType: AssetHashType.CUSTOM,

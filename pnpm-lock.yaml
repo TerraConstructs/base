@@ -11,12 +11,15 @@ importers:
       '@balena/dockerignore':
         specifier: ^1.0.2
         version: 1.0.2
-      '@cdktn/bundler-docker':
+      '@cdktn/bundler-dereference':
         specifier: ^0.1.0
-        version: 0.1.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)
+        version: 0.1.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
+      '@cdktn/bundler-docker':
+        specifier: ^0.2.0
+        version: 0.2.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/bundler-local':
         specifier: ^0.1.0
-        version: 0.1.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)
+        version: 0.1.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       change-case:
         specifier: ^5.4.4
         version: 5.4.4
@@ -38,28 +41,28 @@ importers:
         version: 2.278.0
       '@cdktn/provider-archive':
         specifier: 15.0.0
-        version: 15.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)
+        version: 15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/provider-aws':
         specifier: 26.0.0
-        version: 26.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)
+        version: 26.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/provider-cfncompat':
         specifier: 2.0.0
-        version: 2.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)
+        version: 2.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/provider-cloudinit':
         specifier: 15.0.0
-        version: 15.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)
+        version: 15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/provider-docker':
         specifier: 17.0.0
-        version: 17.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)
+        version: 17.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/provider-time':
         specifier: 15.0.0
-        version: 15.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)
+        version: 15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/provider-tls':
         specifier: 15.0.0
-        version: 15.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)
+        version: 15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@jsii/spec':
         specifier: ^1.102.0
-        version: 1.137.0
+        version: 1.142.0
       '@mrgrain/jsii-struct-builder':
         specifier: ^0.7.64
         version: 0.7.64(projen@0.104.17(constructs@10.7.2))
@@ -79,8 +82,8 @@ importers:
         specifier: ^8
         version: 8.62.0(eslint@9.39.4(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)
       cdktn:
-        specifier: 0.25.0
-        version: 0.25.0(constructs@10.7.2)
+        specifier: 0.25.1
+        version: 0.25.1(constructs@10.7.2)
       commit-and-tag-version:
         specifier: ^13
         version: 13.3.0(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.3)
@@ -334,8 +337,14 @@ packages:
   '@bcoe/v8-coverage@0.2.3':
     resolution: {integrity: sha512-0hYQ8SB4Db5zvZB4axdMHGwEaQjkZzFjQiN9LVYvIFB2nSUHW9tYpxWriPrWDASIxiaXax83REcLxuSdnGPZtw==}
 
-  '@cdktn/bundler-docker@0.1.0':
-    resolution: {integrity: sha512-vtAwzRhaGYc5BZOmzR6S/xMubDLl1o8XlQC0nizBNIblbDjAt43oMQBSj7iOZncqW/kjYnSeR3CK0r1HXyyivQ==}
+  '@cdktn/bundler-dereference@0.1.0':
+    resolution: {integrity: sha512-eB6+G9JW/xdxdD7F/LwbMO/WVTMWvbZLmEGWOuYSC1A//qrlGgbVEBVW57asHJXNblEs9QdSSCg6vaZbSDULNg==}
+    peerDependencies:
+      cdktn: ^0.25.1
+      constructs: ^10.6.0
+
+  '@cdktn/bundler-docker@0.2.0':
+    resolution: {integrity: sha512-07eaANOsxrftgxLqhOTAuWtCQMvZNU29uu9RZEVJuOca/Cgg29rnf2H5O0pGUWIquc/W+ewFtHTlsrgXOHYHMg==}
     peerDependencies:
       cdktn: ^0.25.0
       constructs: ^10.6.0
@@ -593,10 +602,6 @@ packages:
     resolution: {integrity: sha512-viMnVpg4vfa22vYawtQqjkuOsLa5eYRpKfs1aTxBE7/WsXLCfvqCX0XNgi27NmIHUtUzXUpzzS+gmY1731h1tQ==}
     engines: {node: '>= 14.17.0'}
 
-  '@jsii/spec@1.137.0':
-    resolution: {integrity: sha512-2rBIEsXG/sG56Wo6LmVRCByJOy0jL2fH1bQ/nMlNtUdL3lkAkld8YTTRzSMoEwtF/N6cNmK5WtMBqobos3u0ug==}
-    engines: {node: '>= 14.17.0'}
-
   '@jsii/spec@1.142.0':
     resolution: {integrity: sha512-6AX6EpAMn7YNWwKr0c19LShxFnSXokhMaOZedkHxAEkoY12Rs1XkZLFgHoag7HdFQ3k8EPsQ4b2iyX24LEXtZg==}
     engines: {node: '>= 14.17.0'}
@@ -714,9 +719,6 @@ packages:
 
   '@types/mime-types@2.1.4':
     resolution: {integrity: sha512-lfU4b34HOri+kAY5UheuFMWPDOI+OPceBSHZKp69gEyTL/mmJ4cnU6Y/rlme3UL3GyOn6Y42hyIEw0/q8sWx5w==}
-
-  '@types/node@26.6.11':
-    resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
 
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
@@ -1096,8 +1098,8 @@ packages:
     resolution: {integrity: sha512-mzDSXIPaFwVDvZAHqZ9VlbyF4yyXRuX6IvB06WvPYkqJVO24kX1PPhv9bfpKNFZyxYFmmgo03HUiD8iklmJYRQ==}
     engines: {node: '>= 0.8.0'}
 
-  cdktn@0.25.0:
-    resolution: {integrity: sha512-I5JyJIHakL7ZIuo3RpCojFG3ClWoeQihlaSfUHfdppYNlZASSkZbT9TdtrtG7XxlNQcMg+a2nOuaS5XJrk50qQ==}
+  cdktn@0.25.1:
+    resolution: {integrity: sha512-dvl7vF5XqZxdhi6o4R9f9AZ9cQ3ZRufRD6O5nnOy0kYTk4BfZyoRDlTKmQoVIKrG+8/cetdqM6ryImVluHzlbQ==}
     peerDependencies:
       constructs: ^10.6.0
     bundledDependencies:
@@ -1793,10 +1795,6 @@ packages:
 
   ignore@5.3.2:
     resolution: {integrity: sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==}
-    engines: {node: '>= 4'}
-
-  ignore@7.0.5:
-    resolution: {integrity: sha512-Hs59xBNfUIunMFgWAbGX5cq6893IbWg4KnrjbYwX3tx0ztorVgTDA6B2sxf8ejHJ4wz8BqGUMYlnzNBer5NvGg==}
     engines: {node: '>= 4'}
 
   ignore@7.0.6:
@@ -3291,49 +3289,54 @@ snapshots:
 
   '@bcoe/v8-coverage@0.2.3': {}
 
-  '@cdktn/bundler-docker@0.1.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/bundler-dereference@0.1.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
-      cdktn: 0.25.0(constructs@10.7.2)
+      cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
-  '@cdktn/bundler-local@0.1.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/bundler-docker@0.2.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
-      cdktn: 0.25.0(constructs@10.7.2)
+      cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
-  '@cdktn/provider-archive@15.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/bundler-local@0.1.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
-      cdktn: 0.25.0(constructs@10.7.2)
+      cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
-  '@cdktn/provider-aws@26.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/provider-archive@15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
-      cdktn: 0.25.0(constructs@10.7.2)
+      cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
-  '@cdktn/provider-cfncompat@2.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/provider-aws@26.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
-      cdktn: 0.25.0(constructs@10.7.2)
+      cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
-  '@cdktn/provider-cloudinit@15.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/provider-cfncompat@2.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
-      cdktn: 0.25.0(constructs@10.7.2)
+      cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
-  '@cdktn/provider-docker@17.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/provider-cloudinit@15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
-      cdktn: 0.25.0(constructs@10.7.2)
+      cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
-  '@cdktn/provider-time@15.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/provider-docker@17.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
-      cdktn: 0.25.0(constructs@10.7.2)
+      cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
-  '@cdktn/provider-tls@15.0.0(cdktn@0.25.0(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/provider-time@15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
-      cdktn: 0.25.0(constructs@10.7.2)
+      cdktn: 0.25.1(constructs@10.7.2)
+      constructs: 10.7.2
+
+  '@cdktn/provider-tls@15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
+    dependencies:
+      cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
   '@conventional-changelog/git-client@3.1.0(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.3)':
@@ -3597,7 +3600,7 @@ snapshots:
       '@jest/schemas': 29.6.3
       '@types/istanbul-lib-coverage': 2.0.6
       '@types/istanbul-reports': 3.0.4
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
       '@types/yargs': 17.0.33
       chalk: 4.1.2
 
@@ -3645,13 +3648,11 @@ snapshots:
       chalk: 4.1.2
       semver: 7.8.5
 
-  '@jsii/spec@1.137.0': {}
-
   '@jsii/spec@1.142.0': {}
 
   '@mrgrain/jsii-struct-builder@0.7.64(projen@0.104.17(constructs@10.7.2))':
     dependencies:
-      '@jsii/spec': 1.137.0
+      '@jsii/spec': 1.142.0
       projen: 0.104.17(constructs@10.7.2)
 
   '@napi-rs/wasm-runtime@0.2.12':
@@ -3742,7 +3743,7 @@ snapshots:
 
   '@types/graceful-fs@4.1.9':
     dependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
 
   '@types/istanbul-lib-coverage@2.0.6': {}
 
@@ -3765,10 +3766,6 @@ snapshots:
 
   '@types/mime-types@2.1.4': {}
 
-  '@types/node@26.6.11':
-    dependencies:
-      undici-types: 8.9.0
-
   '@types/node@26.6.12':
     dependencies:
       undici-types: 8.9.0
@@ -3790,7 +3787,7 @@ snapshots:
       '@typescript-eslint/utils': 8.62.0(eslint@9.39.4(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)
       '@typescript-eslint/visitor-keys': 8.62.0
       eslint: 9.39.4(supports-color@8.1.1)
-      ignore: 7.0.5
+      ignore: 7.0.6
       natural-compare: 1.4.0
       ts-api-utils: 2.5.0(typescript@6.0.3)
       typescript: 6.0.3
@@ -4181,7 +4178,7 @@ snapshots:
 
   case@1.6.3: {}
 
-  cdktn@0.25.0(constructs@10.7.2):
+  cdktn@0.25.1(constructs@10.7.2):
     dependencies:
       constructs: 10.7.2
 
@@ -5034,8 +5031,6 @@ snapshots:
 
   ignore@5.3.2: {}
 
-  ignore@7.0.5: {}
-
   ignore@7.0.6: {}
 
   import-fresh@3.3.1:
@@ -5405,7 +5400,7 @@ snapshots:
     dependencies:
       '@jest/types': 29.6.3
       '@types/graceful-fs': 4.1.9
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
       anymatch: 3.1.3
       fb-watchman: 2.0.2
       graceful-fs: 4.2.11
@@ -5560,7 +5555,7 @@ snapshots:
   jest-util@29.7.0:
     dependencies:
       '@jest/types': 29.6.3
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
       chalk: 4.1.2
       ci-info: 3.9.0
       graceful-fs: 4.2.11
@@ -5588,7 +5583,7 @@ snapshots:
 
   jest-worker@29.7.0:
     dependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
       jest-util: 29.7.0
       merge-stream: 2.0.0
       supports-color: 8.1.1

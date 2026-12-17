@@ -79,7 +79,7 @@
     },
     {
       "name": "cdktn",
-      "version": "0.25.0",
+      "version": "0.25.1",
       "type": "build"
     },
     {
@@ -243,7 +243,7 @@
     },
     {
       "name": "cdktn",
-      "version": "^0.25.0",
+      "version": "^0.25.1",
       "type": "peer"
     },
     {
@@ -252,8 +252,13 @@
       "type": "peer"
     },
     {
-      "name": "@cdktn/bundler-docker",
+      "name": "@cdktn/bundler-dereference",
       "version": "^0.1.0",
+      "type": "runtime"
+    },
+    {
+      "name": "@cdktn/bundler-docker",
+      "version": "^0.2.0",
       "type": "runtime"
     },
     {

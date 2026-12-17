@@ -6,6 +6,7 @@ import { Construct } from "constructs";
 import * as s3 from "..";
 import * as cdk from "../../..";
 import { ValidationError } from "../../../errors";
+import { linkFollowing } from "../../../private/link-following";
 import { AwsStack } from "../../aws-stack";
 import * as kms from "../../encryption";
 import * as iam from "../../iam";
@@ -160,14 +161,26 @@ export class Asset extends Construct implements cdk.IAsset {
     const isDirectory = fs.statSync(resolvedPath).isDirectory();
     const type = isDirectory ? cdk.AssetType.ARCHIVE : cdk.AssetType.FILE;
 
+    // cdktn core keeps symlinks as links; follow them per `followSymlinks`
+    // unless the asset has its own bundler.
+    const assetHash = props.assetHash ?? props.sourceHash;
+    const links = linkFollowing({
+      follow: props.followSymlinks,
+      isDirectory,
+      bundler: props.bundler,
+      assetHash,
+      assetHashType: props.assetHashType,
+    });
+
     const resolved = cdk.resolveSha256AssetHash({
       sourcePath: resolvedPath,
       archive: isDirectory,
+      follow: props.followSymlinks,
       exclude: props.exclude,
       extraHash: props.extraHash,
-      assetHash: props.assetHash ?? props.sourceHash,
-      assetHashType: props.assetHashType,
-      bundler: props.bundler,
+      assetHash,
+      assetHashType: links.assetHashType,
+      bundler: links.bundler,
     });
 
     const tfAsset = new cdk.TerraformAsset(this, "Stage", {

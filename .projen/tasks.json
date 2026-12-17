@@ -401,6 +401,7 @@
             "ignore",
             "mime-types",
             "minimatch",
+            "@cdktn/bundler-dereference",
             "@cdktn/bundler-docker",
             "@cdktn/bundler-local"
           ]

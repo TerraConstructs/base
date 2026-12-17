@@ -91,7 +91,7 @@ const project = new cdk.JsiiProject({
 
   // cdktn construct lib config
   peerDeps: [
-    "cdktn@^0.25.0",
+    "cdktn@^0.25.1",
     "@cdktn/provider-aws@^26.0.0",
     "@cdktn/provider-time@^15.0.0",
     "@cdktn/provider-archive@^15.0.0",
@@ -106,9 +106,16 @@ const project = new cdk.JsiiProject({
   // src/bundling.ts's public API (DockerImage, BundlingOptions, etc.)
   // references these packages' types directly, so jsii requires them
   // declared as a real "dependency" (not devDependency).
-  deps: ["@cdktn/bundler-docker@^0.1.0", "@cdktn/bundler-local@^0.1.0"],
+  //
+  // @cdktn/bundler-dereference is used internally only (no type of it is in
+  // base's public API), so it stays a plain dependency.
+  deps: [
+    "@cdktn/bundler-docker@^0.2.0",
+    "@cdktn/bundler-local@^0.1.0",
+    "@cdktn/bundler-dereference@^0.1.0",
+  ],
   devDeps: [
-    "cdktn@0.25.0",
+    "cdktn@0.25.1",
     "@cdktn/provider-aws@26.0.0",
     "@cdktn/provider-time@15.0.0",
     "@cdktn/provider-archive@15.0.0",
@@ -184,7 +191,6 @@ const project = new cdk.JsiiProject({
 javascript.PnpmWorkspaceYaml.of(project)?.file.addOverride("allowBuilds", {
   "unrs-resolver": true,
 });
-
 pinGitHubActions(project);
 
 // NOTE: `base` is a public repo, so the standard `ubuntu-latest` runner is
