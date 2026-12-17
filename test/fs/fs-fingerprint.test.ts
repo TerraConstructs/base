@@ -1,7 +1,17 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { FileSystem } from "../../src/fs";
+import { FileSystem, SymlinkFollowMode } from "../../src/fs";
+
+// Lets a test change the order the filesystem enumerates directory entries.
+jest.mock("fs", () => {
+  const actual = jest.requireActual<typeof fs>("fs");
+  return {
+    __esModule: true,
+    ...actual,
+    readdirSync: jest.fn(actual.readdirSync),
+  };
+});
 
 describe("fs fingerprint", () => {
   afterEach(() => {
@@ -47,26 +57,10 @@ describe("fs fingerprint", () => {
     });
   });
 
-  // A plain, symlink-free fixture: copyDirectory's default EXTERNAL follow
-  // mode materializes external symlinks on copy, which the new (cdktn-matching)
-  // fingerprint algorithm never does for nested symlinks — so a fixture with
-  // external symlinks legitimately hashes differently from its own copy. Use
-  // a symlink-free tree here; symlink-specific behavior is covered below.
-  function makePlainFixture(): string {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-plain-"));
-    fs.writeFileSync(path.join(dir, "normal-file.txt"), "hello world");
-    fs.mkdirSync(path.join(dir, "normal-dir"));
-    fs.writeFileSync(
-      path.join(dir, "normal-dir", "file-in-subdir.txt"),
-      "nested",
-    );
-    return dir;
-  }
-
   describe("directories", () => {
     test("works on directories", () => {
       // GIVEN
-      const srcdir = makePlainFixture();
+      const srcdir = path.join(__dirname, "fixtures", "symlinks");
       const outdir = fs.mkdtempSync(path.join(os.tmpdir(), "copy-tests"));
       FileSystem.copyDirectory(srcdir, outdir);
 
@@ -80,7 +74,7 @@ describe("fs fingerprint", () => {
 
     test("ignores requested files", () => {
       // GIVEN
-      const srcdir = makePlainFixture();
+      const srcdir = path.join(__dirname, "fixtures", "symlinks");
       const outdir = fs.mkdtempSync(path.join(os.tmpdir(), "copy-tests"));
       FileSystem.copyDirectory(srcdir, outdir);
 
@@ -98,18 +92,15 @@ describe("fs fingerprint", () => {
       expect(hashSrc).toEqual(hashCopy);
     });
 
-    // cdktn's legacy content hash streams raw file bytes in directory-walk
-    // order; it does not fold file names into the digest at all (only
-    // symlink metadata carries a path). So a rename that preserves both the
-    // byte stream order and content leaves the hash unchanged.
-    test("does not change when a rename preserves content order", () => {
+    test("changes with file names", () => {
       // GIVEN
-      const srcdir = makePlainFixture();
+      const srcdir = path.join(__dirname, "fixtures", "symlinks");
       const cpydir = fs.mkdtempSync(
         path.join(os.tmpdir(), "fingerprint-tests"),
       );
       FileSystem.copyDirectory(srcdir, cpydir);
 
+      // be careful not to break a symlink
       fs.renameSync(
         path.join(cpydir, "normal-dir", "file-in-subdir.txt"),
         path.join(cpydir, "move-me.txt"),
@@ -120,32 +111,80 @@ describe("fs fingerprint", () => {
       const hashCopy = FileSystem.fingerprint(cpydir);
 
       // THEN
-      expect(hashCopy).toEqual(hashSrc);
+      expect(hashSrc).not.toEqual(hashCopy);
     });
 
-    test("changes when the tree shape changes", () => {
+    test("changes when a rename keeps the byte stream identical", () => {
       // GIVEN
-      const srcdir = makePlainFixture();
-      const cpydir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "fingerprint-tests"),
-      );
-      FileSystem.copyDirectory(srcdir, cpydir);
-
-      fs.writeFileSync(path.join(cpydir, "extra-file.txt"), "extra");
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
+      fs.writeFileSync(path.join(dir, "index.js"), "exports.handler = 1;");
+      const before = FileSystem.fingerprint(dir);
 
       // WHEN
-      const hashSrc = FileSystem.fingerprint(srcdir);
-      const hashCopy = FileSystem.fingerprint(cpydir);
+      fs.renameSync(path.join(dir, "index.js"), path.join(dir, "handler.js"));
 
       // THEN
-      expect(hashCopy).not.toEqual(hashSrc);
+      expect(FileSystem.fingerprint(dir)).not.toEqual(before);
+    });
+
+    test("changes when a file becomes executable", () => {
+      // GIVEN
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
+      fs.writeFileSync(path.join(dir, "run.sh"), "#!/bin/sh\n");
+      fs.chmodSync(path.join(dir, "run.sh"), 0o644);
+
+      // WHEN
+      const before = FileSystem.fingerprint(dir);
+      fs.chmodSync(path.join(dir, "run.sh"), 0o755);
+      const after = FileSystem.fingerprint(dir);
+
+      // THEN
+      expect(after).not.toEqual(before);
+    });
+
+    test("does not depend on directory listing order", () => {
+      // GIVEN
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
+      for (const name of ["b.txt", "a.txt", "c"]) {
+        fs.writeFileSync(path.join(dir, name), name);
+      }
+      const inOrder = FileSystem.fingerprint(dir);
+
+      // WHEN the filesystem enumerates entries in another order
+      const actual = jest.requireActual<typeof fs>("fs");
+      jest
+        .mocked(fs.readdirSync)
+        .mockImplementation(((p: fs.PathLike) =>
+          (
+            actual.readdirSync(p) as string[]
+          ).reverse()) as typeof fs.readdirSync);
+      const reversed = FileSystem.fingerprint(dir);
+      jest.mocked(fs.readdirSync).mockImplementation(actual.readdirSync);
+
+      // THEN
+      expect(reversed).toEqual(inOrder);
+    });
+
+    test("counts empty directories unless hashing as an archive", () => {
+      // GIVEN
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
+      fs.writeFileSync(path.join(dir, "file.txt"), "content");
+      const before = FileSystem.fingerprint(dir);
+      const beforeArchive = FileSystem.fingerprint(dir, { archive: true });
+
+      // WHEN
+      fs.mkdirSync(path.join(dir, "empty"));
+
+      // THEN
+      expect(FileSystem.fingerprint(dir)).not.toEqual(before);
+      expect(FileSystem.fingerprint(dir, { archive: true })).toEqual(
+        beforeArchive,
+      );
     });
   });
 
   describe("symlinks", () => {
-    // Matches cdktn's legacy hash scheme: nested symlinks are hashed by their
-    // path+target metadata, never followed (only a root-level symlink is).
-    test("does not change with the contents of a nested symlink's referent", () => {
+    test("changes with the contents of followed symlink referent", () => {
       // GIVEN
       const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
       const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
@@ -163,26 +202,56 @@ describe("fs fingerprint", () => {
       fs.writeFileSync(target, "changing you!");
       const afterChange = FileSystem.fingerprint(dir2);
 
+      // revert the content to original and expect hash to be reverted
+      fs.writeFileSync(target, content);
+      const afterRevert = FileSystem.fingerprint(dir2);
+
+      // THEN
+      expect(original).not.toEqual(afterChange);
+      expect(afterRevert).toEqual(original);
+    });
+
+    test("does not change with the contents of un-followed symlink referent", () => {
+      // GIVEN
+      const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
+      const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
+      const target = path.join(dir1, "boom.txt");
+      fs.writeFileSync(target, "boom");
+      fs.symlinkSync(target, path.join(dir2, "link-to-boom.txt"));
+
+      // WHEN
+      const original = FileSystem.fingerprint(dir2, {
+        follow: SymlinkFollowMode.NEVER,
+      });
+      fs.writeFileSync(target, "changing you!");
+      const afterChange = FileSystem.fingerprint(dir2, {
+        follow: SymlinkFollowMode.NEVER,
+      });
+
       // THEN
       expect(afterChange).toEqual(original);
     });
 
-    test("changes when a nested symlink's target changes", () => {
+    test("changes when an un-followed symlink's target changes", () => {
       // GIVEN
       const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
       const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "fingerprint-tests"));
       const targetA = path.join(dir1, "a.txt");
       const targetB = path.join(dir1, "b.txt");
-      fs.writeFileSync(targetA, "a");
-      fs.writeFileSync(targetB, "b");
+      fs.writeFileSync(targetA, "same");
+      fs.writeFileSync(targetB, "same");
       const link = path.join(dir2, "link.txt");
       fs.symlinkSync(targetA, link);
 
       // WHEN
-      const original = FileSystem.fingerprint(dir2);
+      const original = FileSystem.fingerprint(dir2, {
+        follow: SymlinkFollowMode.NEVER,
+      });
       fs.unlinkSync(link);
       fs.symlinkSync(targetB, link);
-      const afterRelink = FileSystem.fingerprint(dir2);
+      const afterRelink = FileSystem.fingerprint(dir2, {
+        follow: SymlinkFollowMode.NEVER,
+      });
 
       // THEN
       expect(afterRelink).not.toEqual(original);

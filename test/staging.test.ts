@@ -39,10 +39,10 @@ enum DockerStubCommand {
 }
 
 const FIXTURE_TEST1_DIR = path.join(__dirname, "fs", "fixtures", "test1");
-const FIXTURE_TEST1_HASH = "A7DE90CA9F89DEBC7C455A5722864F9F";
+const FIXTURE_TEST1_HASH = "4389BA0A427CEC2537C849DE05C47D18";
 const FIXTURE_TARBALL = path.join(__dirname, "fs", "fixtures.tar.gz");
-const NOT_ARCHIVED_ZIP_TXT_HASH = "D41D8CD98F00B204E9800998ECF8427E";
-const ARCHIVE_TARBALL_TEST_HASH = "323E30577D398D28925FF8A63543CCC8";
+const NOT_ARCHIVED_ZIP_TXT_HASH = "B8CBB48B0F4C5B8D04935E99EE26D8EC";
+const ARCHIVE_TARBALL_TEST_HASH = "AE38EE9ADA3DF1E74FE1EB872E5325C3";
 
 const userInfo = os.userInfo();
 const USER_ARG = `-u ${userInfo.uid}:${userInfo.gid}`;
@@ -289,7 +289,7 @@ describe("staging", () => {
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual(
       expect.arrayContaining([
         `asset.${FIXTURE_TEST1_HASH}`,
-        "asset.E2713C16222EE1F6A1DDBC5BE634574C.tar.gz",
+        "asset.1294791885117D7FDA720D0B721CC7B2.tar.gz",
       ]),
     );
   });
@@ -334,7 +334,7 @@ describe("staging", () => {
     // THEN
     expect(withoutExtra.assetHash).not.toEqual(withExtra.assetHash);
     expect(withoutExtra.assetHash).toEqual(FIXTURE_TEST1_HASH);
-    expect(withExtra.assetHash).toEqual("41AEDB476D2BC80303F7CA8C88E37407");
+    expect(withExtra.assetHash).toEqual("867A3BB6692A92997FAD6FBA1EB9D571");
   });
 
   //TODO: Fix assetHashSalt
@@ -395,7 +395,7 @@ describe("staging", () => {
         // recursive: true
       }),
     ).toEqual(
-      expect.arrayContaining(["asset.7894B3F9E7F4D18CB116C037E16AB94D"]),
+      expect.arrayContaining(["asset.C9E297683B3FF24D282CFA36C628FCB7"]),
     );
 
     // shows a message before bundling
@@ -426,7 +426,7 @@ describe("staging", () => {
   //   const assembly = app.synth();
 
   //   expect(fs.readdirSync(assembly.directory)).toEqual([
-  //     "asset.7894B3F9E7F4D18CB116C037E16AB94D",
+  //     "asset.C9E297683B3FF24D282CFA36C628FCB7",
   //     "cdk.out",
   //     "manifest.json",
   //     "stack.template.json",
@@ -434,7 +434,7 @@ describe("staging", () => {
   //   ]);
 
   //   expect(asset.assetHash).toEqual(
-  //     "7894B3F9E7F4D18CB116C037E16AB94D",
+  //     "C9E297683B3FF24D282CFA36C628FCB7",
   //   );
   //   expect(asset.sourcePath).toEqual(directory);
 
@@ -443,7 +443,7 @@ describe("staging", () => {
   //   expect(path.isAbsolute(resolvedStagePath)).toEqual(true);
   //   expect(
   //     new RegExp(
-  //       "asset.7894B3F9E7F4D18CB116C037E16AB94D$",
+  //       "asset.C9E297683B3FF24D282CFA36C628FCB7$",
   //     ).test(resolvedStagePath),
   //   ).toEqual(true);
   // });
@@ -483,7 +483,7 @@ describe("staging", () => {
     );
 
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual([
-      "asset.7894B3F9E7F4D18CB116C037E16AB94D",
+      "asset.C9E297683B3FF24D282CFA36C628FCB7",
       "cdk.out",
       "manifest.json",
       "stack.template.json",
@@ -534,7 +534,7 @@ describe("staging", () => {
         TEST_STAGING_DIR, //{ recursive: true }
       ),
     ).toEqual(
-      expect.arrayContaining(["asset.D41D8CD98F00B204E9800998ECF8427E"]),
+      expect.arrayContaining(["asset.D39A136319FB02CD54336E88C1E202F3"]),
     );
 
     // Only one fingerprinting
@@ -581,7 +581,7 @@ describe("staging", () => {
     );
 
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual([
-      "asset.7894B3F9E7F4D18CB116C037E16AB94D", // 'Asset'
+      "asset.C9E297683B3FF24D282CFA36C628FCB7", // 'Asset'
       "asset.e80bb8f931b87e84975de193f5a7ecddd7558d3caf3d35d3a536d9ae6539234f", // 'AssetWithDifferentBundlingOptions'
       "cdk.out",
       "manifest.json",
@@ -633,7 +633,7 @@ describe("staging", () => {
 
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual(
       expect.arrayContaining([
-        "asset.117BDC73B85A3FE4995CAF5EB41CD072", // 'Asset'
+        "asset.6BF206C7D17C099296838125E18D5C8F", // 'Asset'
       ]),
     );
   });
@@ -706,7 +706,7 @@ describe("staging", () => {
   //   ).toEqual(true);
 
   //   expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual([
-  //     "asset.D41D8CD98F00B204E9800998ECF8427E", // 'Asset'
+  //     "asset.D39A136319FB02CD54336E88C1E202F3", // 'Asset'
   //     "cdk.out",
   //     "manifest.json",
   //     "stack.template.json",
@@ -790,7 +790,7 @@ describe("staging", () => {
 
   //   expect(appAssembly.directory).toEqual(app2Assembly.directory);
   //   expect(fs.readdirSync(appAssembly.directory)).toEqual([
-  //     "asset.7894B3F9E7F4D18CB116C037E16AB94D",
+  //     "asset.C9E297683B3FF24D282CFA36C628FCB7",
   //     "cdk.out",
   //     "manifest.json",
   //     "stack.template.json",
@@ -942,7 +942,7 @@ describe("staging", () => {
     expect(readDockerStubInput()).toEqual(
       `run --rm ${USER_ARG} -v /input:/asset-input:delegated -v /output:/asset-output:delegated -w /asset-input alpine DOCKER_STUB_SUCCESS`,
     );
-    expect(asset.assetHash).toEqual("D41D8CD98F00B204E9800998ECF8427E");
+    expect(asset.assetHash).toEqual("D39A136319FB02CD54336E88C1E202F3");
   });
 
   test("bundling with docker security option", () => {
@@ -964,7 +964,7 @@ describe("staging", () => {
     expect(readDockerStubInput()).toEqual(
       `run --rm --security-opt no-new-privileges ${USER_ARG} -v /input:/asset-input:delegated -v /output:/asset-output:delegated -w /asset-input alpine DOCKER_STUB_SUCCESS`,
     );
-    expect(asset.assetHash).toEqual("D41D8CD98F00B204E9800998ECF8427E");
+    expect(asset.assetHash).toEqual("D39A136319FB02CD54336E88C1E202F3");
   });
 
   test("bundling with docker entrypoint", () => {
@@ -986,7 +986,7 @@ describe("staging", () => {
     expect(readDockerStubInput()).toEqual(
       `run --rm ${USER_ARG} -v /input:/asset-input:delegated -v /output:/asset-output:delegated -w /asset-input --entrypoint DOCKER_STUB_SUCCESS alpine DOCKER_STUB_SUCCESS`,
     );
-    expect(asset.assetHash).toEqual("D41D8CD98F00B204E9800998ECF8427E");
+    expect(asset.assetHash).toEqual("D39A136319FB02CD54336E88C1E202F3");
   });
 
   test("bundling with OUTPUT asset hash type", () => {
@@ -1004,7 +1004,7 @@ describe("staging", () => {
     });
 
     // THEN
-    expect(asset.assetHash).toEqual("D41D8CD98F00B204E9800998ECF8427E");
+    expect(asset.assetHash).toEqual("D39A136319FB02CD54336E88C1E202F3");
   });
 
   test("custom hash", () => {
@@ -1399,7 +1399,7 @@ describe("staging", () => {
     expect(readDockerStubInput()).toEqual(
       `run --rm ${USER_ARG} -v /input:/asset-input:delegated -v /output:/asset-output:delegated -w /asset-input alpine DOCKER_STUB_SUCCESS`,
     );
-    expect(asset.assetHash).toEqual("D41D8CD98F00B204E9800998ECF8427E"); // hash of MyStack/Asset
+    expect(asset.assetHash).toEqual("D39A136319FB02CD54336E88C1E202F3"); // hash of MyStack/Asset
   });
 
   test.skip("bundling still occurs with a single wildcard", () => {
@@ -1420,7 +1420,7 @@ describe("staging", () => {
     expect(readDockerStubInput()).toEqual(
       `run --rm ${USER_ARG} -v /input:/asset-input:delegated -v /output:/asset-output:delegated -w /asset-input alpine DOCKER_STUB_SUCCESS`,
     );
-    expect(asset.assetHash).toEqual("D41D8CD98F00B204E9800998ECF8427E"); // hash of MyStack/Asset
+    expect(asset.assetHash).toEqual("D39A136319FB02CD54336E88C1E202F3"); // hash of MyStack/Asset
   });
 
   test("bundling that produces a single archive file is autodiscovered", () => {
@@ -1440,13 +1440,13 @@ describe("staging", () => {
     // const stackDir = getSynthDir(app, stack);
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual(
       expect.arrayContaining([
-        "asset.CD401C1E54F6D013A28C1CB2E9450992.zip",
-        "asset.CD401C1E54F6D013A28C1CB2E9450992", // this is the bundle dir
+        "asset.58E4E461AA7F3C2ED63866EB845978E5.zip",
+        "asset.58E4E461AA7F3C2ED63866EB845978E5", // this is the bundle dir
       ]),
     );
     expect(
       fs.readdirSync(
-        path.join(TEST_STAGING_DIR, "asset.CD401C1E54F6D013A28C1CB2E9450992"),
+        path.join(TEST_STAGING_DIR, "asset.58E4E461AA7F3C2ED63866EB845978E5"),
       ),
     ).toEqual([
       "test.zip", // bundle dir with "touched" bundled output file
@@ -1519,7 +1519,7 @@ describe("staging", () => {
     // THEN
     // const stackDir = getSynthDir(app, stack);
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual(
-      expect.arrayContaining(["asset.AD2D5107AF860598674B6389518871E4"]),
+      expect.arrayContaining(["asset.D8CA6FF07417D248077BDF5CD317B9FE"]),
     );
     expect(staging.packaging).toEqual(FileAssetPackaging.ZIP_DIRECTORY);
     expect(staging.isArchive).toEqual(true);
@@ -1563,8 +1563,8 @@ describe("staging", () => {
     // const stackDir = getSynthDir(app, stack);
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual(
       expect.arrayContaining([
-        "asset.CF19D3EEB025AAAD004EB9D6E4B94488",
-        "asset.CF19D3EEB025AAAD004EB9D6E4B94488.txt",
+        "asset.14D9658595D9B5D1CD5AB85EFD74F8EA",
+        "asset.14D9658595D9B5D1CD5AB85EFD74F8EA.txt",
       ]),
     );
     expect(staging.packaging).toEqual(FileAssetPackaging.FILE);
@@ -1591,7 +1591,7 @@ describe("staging", () => {
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual(
       expect.arrayContaining([
         // 'bundling-temp-0e346bd27baa32f4f2d15d1d73c8972db3293080f6c2836328b7bf77747683db', this directory gets removed and does no longer exist
-        "asset.D41D8CD98F00B204E9800998ECF8427E.txt",
+        "asset.B8CBB48B0F4C5B8D04935E99EE26D8EC.txt",
       ]),
     );
     expect(staging.packaging).toEqual(FileAssetPackaging.FILE);
@@ -1617,8 +1617,8 @@ describe("staging", () => {
     // const stackDir = getSynthDir(app, stack);
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual(
       expect.arrayContaining([
-        "asset.3AB6660918A85979139C350EAA49294D",
-        "asset.3AB6660918A85979139C350EAA49294D_noext",
+        "asset.958E10C689354CDC5A8A81EF9CD15430",
+        "asset.958E10C689354CDC5A8A81EF9CD15430_noext",
       ]),
     );
     expect(staging.packaging).toEqual(FileAssetPackaging.FILE);
@@ -1652,6 +1652,74 @@ describe("staging", () => {
     expect(staging.packaging).toEqual(FileAssetPackaging.FILE);
     expect(staging.isArchive).toEqual(false);
   });
+});
+
+describe("staging a link that leaves the asset root", () => {
+  let workspace: string;
+
+  beforeEach(() => {
+    workspace = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "staging-external-link-")),
+    );
+  });
+
+  afterEach(() => {
+    AssetStaging.clearAssetHashCache();
+    fs.rmSync(workspace, { recursive: true, force: true });
+  });
+
+  // One synth: a new app whose staging directory sits next to `cdktfJsonDir`.
+  function synthStaging(cdktfJsonDir: string, sourcePath: string) {
+    AssetStaging.clearAssetHashCache();
+    const synthApp = Testing.stubVersion(
+      new App({
+        outdir: path.join(workspace, "cdktf.out"),
+        context: { cdktfJsonPath: path.join(cdktfJsonDir, "cdktf.json") },
+      }),
+    );
+    return new AssetStaging(new MyStack(synthApp, "TestStack"), "Asset", {
+      sourcePath,
+    });
+  }
+
+  test.each([
+    ["a fresh staging directory", true],
+    ["the original staging directory", false],
+  ])(
+    "editing only the link target changes the hash and the staged bytes, with %s",
+    (_, freshStagingDir) => {
+      // GIVEN an asset whose shared.js links to a sibling outside its root
+      const sharedFile = path.join(workspace, "shared.js");
+      fs.writeFileSync(sharedFile, "module.exports = 1;\n");
+      const sourcePath = path.join(workspace, "asset");
+      fs.mkdirSync(sourcePath);
+      fs.writeFileSync(
+        path.join(sourcePath, "index.js"),
+        "require('./shared');\n",
+      );
+      fs.symlinkSync("../shared.js", path.join(sourcePath, "shared.js"));
+
+      const firstAppDir = path.join(workspace, "app1");
+      const before = synthStaging(firstAppDir, sourcePath);
+
+      // WHEN
+      fs.writeFileSync(sharedFile, "module.exports = 2;\n");
+      const after = synthStaging(
+        freshStagingDir ? path.join(workspace, "app2") : firstAppDir,
+        sourcePath,
+      );
+
+      // THEN
+      expect(after.assetHash).not.toEqual(before.assetHash);
+      expect(after.absoluteStagedPath).not.toEqual(before.absoluteStagedPath);
+      expect(
+        fs.readFileSync(
+          path.join(after.absoluteStagedPath, "shared.js"),
+          "utf8",
+        ),
+      ).toEqual("module.exports = 2;\n");
+    },
+  );
 });
 
 describe("staging with docker cp", () => {
@@ -1713,13 +1781,13 @@ describe("staging with docker cp", () => {
     // const stackDir = getSynthDir(app, stack);
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual(
       expect.arrayContaining([
-        "asset.8E9D8E33F76C94ED8763A7F96DC2D216", // this is the bundle dir
-        "asset.8E9D8E33F76C94ED8763A7F96DC2D216.zip",
+        "asset.6CA59CC64D9AD89DA6494E806C917897", // this is the bundle dir
+        "asset.6CA59CC64D9AD89DA6494E806C917897.zip",
       ]),
     );
     expect(
       fs.readdirSync(
-        path.join(TEST_STAGING_DIR, "asset.8E9D8E33F76C94ED8763A7F96DC2D216"),
+        path.join(TEST_STAGING_DIR, "asset.6CA59CC64D9AD89DA6494E806C917897"),
       ),
     ).toEqual([
       "test.zip", // bundle dir with "touched" bundled output file
@@ -1770,8 +1838,8 @@ describe("staging with docker cp", () => {
     // const stackDir = getSynthDir(app, stack);
     expect(fs.readdirSync(TEST_STAGING_DIR)).toEqual(
       expect.arrayContaining([
-        "asset.BD6DE3398FF7242F02E1CB19D947816B",
-        "asset.BD6DE3398FF7242F02E1CB19D947816B_noext",
+        "asset.BAD5F0473391D4F1539BD3A39CED180D",
+        "asset.BAD5F0473391D4F1539BD3A39CED180D_noext",
       ]),
     );
     expect(staging.packaging).toEqual(FileAssetPackaging.FILE);

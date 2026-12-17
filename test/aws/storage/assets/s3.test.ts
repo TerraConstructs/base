@@ -18,7 +18,7 @@ import { Template } from "../../../assertions";
 
 const SAMPLE_ASSET_DIR = path.join(__dirname, "sample-asset-directory");
 // const SAMPLE_ASSET_HASH =
-//   "EBD21D757D188EF1FB59019F88B577F5";
+//   "703A27380719E236F17D09B9F5DFD292";
 
 const TEST_OUTDIR = path.join(__dirname, "cdk.out");
 describe("s3-assets", () => {
@@ -46,35 +46,35 @@ describe("s3-assets", () => {
 
     const template = new Template(stack);
     template.expect.toHaveResourceWithProperties(s3Object.S3Object, {
-      // path: "asset.EBD21D757D188EF1FB59019F88B577F5",
+      // path: "asset.703A27380719E236F17D09B9F5DFD292",
       bucket: "${aws_s3_bucket.AssetBucket.bucket}",
-      key: "EBD21D757D188EF1FB59019F88B577F5.zip",
-      source: "assets/FileAsset/EBD21D757D188EF1FB59019F88B577F5/archive.zip",
-      source_hash: "EBD21D757D188EF1FB59019F88B577F5",
+      key: "703A27380719E236F17D09B9F5DFD292.zip",
+      source: "assets/FileAsset/703A27380719E236F17D09B9F5DFD292/archive.zip",
+      source_hash: "703A27380719E236F17D09B9F5DFD292",
     });
 
     // expect(stack.resolve(entry!.data)).toEqual({
     //   path: SAMPLE_ASSET_DIR,
-    //   id: "EBD21D757D188EF1FB59019F88B577F5",
+    //   id: "703A27380719E236F17D09B9F5DFD292",
     //   packaging: "zip",
     //   sourceHash:
-    //     "EBD21D757D188EF1FB59019F88B577F5",
+    //     "703A27380719E236F17D09B9F5DFD292",
     //   s3BucketParameter:
-    //     "AssetParametersEBD21D757D188EF1FB59019F88B577F5S3Bucket50B5A10B",
+    //     "AssetParameters703A27380719E236F17D09B9F5DFD292S3Bucket50B5A10B",
     //   s3KeyParameter:
-    //     "AssetParametersEBD21D757D188EF1FB59019F88B577F5S3VersionKey1F7D75F9",
+    //     "AssetParameters703A27380719E236F17D09B9F5DFD292S3VersionKey1F7D75F9",
     //   artifactHashParameter:
-    //     "AssetParametersEBD21D757D188EF1FB59019F88B577F5ArtifactHash220DE9BD",
+    //     "AssetParameters703A27380719E236F17D09B9F5DFD292ArtifactHash220DE9BD",
     // });
 
     // expect(
     //   template.Parameters
-    //     .AssetParametersEBD21D757D188EF1FB59019F88B577F5S3Bucket50B5A10B
+    //     .AssetParameters703A27380719E236F17D09B9F5DFD292S3Bucket50B5A10B
     //     .Type,
     // ).toBe("String");
     // expect(
     //   template.Parameters
-    //     .AssetParametersEBD21D757D188EF1FB59019F88B577F5S3VersionKey1F7D75F9
+    //     .AssetParameters703A27380719E236F17D09B9F5DFD292S3VersionKey1F7D75F9
     //     .Type,
     // ).toBe("String");
   });
@@ -91,20 +91,20 @@ describe("s3-assets", () => {
 
   //   const template = new Template(stack);
   //   template.expect.toHaveResourceWithProperties(s3Object.S3Object, {
-  //     path: "asset.EBD21D757D188EF1FB59019F88B577F5",
+  //     path: "asset.703A27380719E236F17D09B9F5DFD292",
   //   });
   //   // expect(meta["/my-stack"][0].data).toEqual({
-  //   //   path: "asset.EBD21D757D188EF1FB59019F88B577F5",
-  //   //   id: "EBD21D757D188EF1FB59019F88B577F5",
+  //   //   path: "asset.703A27380719E236F17D09B9F5DFD292",
+  //   //   id: "703A27380719E236F17D09B9F5DFD292",
   //   //   packaging: "zip",
   //   //   sourceHash:
-  //   //     "EBD21D757D188EF1FB59019F88B577F5",
+  //   //     "703A27380719E236F17D09B9F5DFD292",
   //   //   s3BucketParameter:
-  //   //     "AssetParametersEBD21D757D188EF1FB59019F88B577F5S3Bucket50B5A10B",
+  //   //     "AssetParameters703A27380719E236F17D09B9F5DFD292S3Bucket50B5A10B",
   //   //   s3KeyParameter:
-  //   //     "AssetParametersEBD21D757D188EF1FB59019F88B577F5S3VersionKey1F7D75F9",
+  //   //     "AssetParameters703A27380719E236F17D09B9F5DFD292S3VersionKey1F7D75F9",
   //   //   artifactHashParameter:
-  //   //     "AssetParametersEBD21D757D188EF1FB59019F88B577F5ArtifactHash220DE9BD",
+  //   //     "AssetParameters703A27380719E236F17D09B9F5DFD292ArtifactHash220DE9BD",
   //   // });
   // });
 
@@ -119,40 +119,40 @@ describe("s3-assets", () => {
     template.expect.toHaveResourceWithProperties(s3Object.S3Object, {
       bucket: "${aws_s3_bucket.AssetBucket.bucket}",
       content_type: "text/plain; charset=utf-8",
-      key: "0051B3AA83C727C8CB33FF664C20796E.txt",
-      // path: "asset.0051B3AA83C727C8CB33FF664C20796E.txt",
+      key: "8E19C489D05823AFB12AED4AAA9FD334.txt",
+      // path: "asset.8E19C489D05823AFB12AED4AAA9FD334.txt",
       source:
-        "assets/FileAsset/0051B3AA83C727C8CB33FF664C20796E/asset.0051B3AA83C727C8CB33FF664C20796E.txt",
-      source_hash: "0051B3AA83C727C8CB33FF664C20796E",
+        "assets/FileAsset/8E19C489D05823AFB12AED4AAA9FD334/asset.8E19C489D05823AFB12AED4AAA9FD334.txt",
+      source_hash: "8E19C489D05823AFB12AED4AAA9FD334",
     });
 
     // expect(stack.resolve(entry!.data)).toEqual({
-    //   path: "asset.0051B3AA83C727C8CB33FF664C20796E.txt",
+    //   path: "asset.8E19C489D05823AFB12AED4AAA9FD334.txt",
     //   packaging: "file",
-    //   id: "0051B3AA83C727C8CB33FF664C20796E",
+    //   id: "8E19C489D05823AFB12AED4AAA9FD334",
     //   sourceHash:
-    //     "0051B3AA83C727C8CB33FF664C20796E",
+    //     "8E19C489D05823AFB12AED4AAA9FD334",
     //   s3BucketParameter:
-    //     "AssetParameters0051B3AA83C727C8CB33FF664C20796ES3Bucket2C60F94A",
+    //     "AssetParameters8E19C489D05823AFB12AED4AAA9FD334S3Bucket2C60F94A",
     //   s3KeyParameter:
-    //     "AssetParameters0051B3AA83C727C8CB33FF664C20796ES3VersionKey9482DC35",
+    //     "AssetParameters8E19C489D05823AFB12AED4AAA9FD334S3VersionKey9482DC35",
     //   artifactHashParameter:
-    //     "AssetParameters0051B3AA83C727C8CB33FF664C20796EArtifactHash22BFFA67",
+    //     "AssetParameters8E19C489D05823AFB12AED4AAA9FD334ArtifactHash22BFFA67",
     // });
 
     // // verify that now the template contains parameters for this asset
     // expect(
     //   template.findParameters(
-    //     "AssetParameters0051B3AA83C727C8CB33FF664C20796ES3Bucket2C60F94A",
+    //     "AssetParameters8E19C489D05823AFB12AED4AAA9FD334S3Bucket2C60F94A",
     //   )
-    //     .AssetParameters0051B3AA83C727C8CB33FF664C20796ES3Bucket2C60F94A
+    //     .AssetParameters8E19C489D05823AFB12AED4AAA9FD334S3Bucket2C60F94A
     //     .Type,
     // ).toBe("String");
     // expect(
     //   template.findParameters(
-    //     "AssetParameters0051B3AA83C727C8CB33FF664C20796ES3VersionKey9482DC35",
+    //     "AssetParameters8E19C489D05823AFB12AED4AAA9FD334S3VersionKey9482DC35",
     //   )
-    //     .AssetParameters0051B3AA83C727C8CB33FF664C20796ES3VersionKey9482DC35
+    //     .AssetParameters8E19C489D05823AFB12AED4AAA9FD334S3VersionKey9482DC35
     //     .Type,
     // ).toBe("String");
   });
@@ -314,7 +314,7 @@ describe("s3-assets", () => {
   //   Template.fromStack(stack).hasResource("My::Resource::Type", {
   //     Metadata: {
   //       "aws:asset:path":
-  //         "asset.EBD21D757D188EF1FB59019F88B577F5",
+  //         "asset.703A27380719E236F17D09B9F5DFD292",
   //       "aws:asset:is-bundled": false,
   //       "aws:asset:property": "PropName",
   //     },
@@ -462,7 +462,7 @@ describe("s3-assets", () => {
   //     app.synth();
   //     expect(fs.existsSync(tempdir)).toBe(true);
   //     const hash =
-  //       "asset.EBD21D757D188EF1FB59019F88B577F5";
+  //       "asset.703A27380719E236F17D09B9F5DFD292";
   //     expect(
   //       fs.existsSync(path.join(tempdir, hash, "sample-asset-file.txt")),
   //     ).toBe(true);
@@ -500,7 +500,7 @@ describe("s3-assets", () => {
   //       template.findResources("My::Resource::Type").MyResource.Metadata,
   //     ).toEqual({
   //       "aws:asset:path":
-  //         "asset.EBD21D757D188EF1FB59019F88B577F5",
+  //         "asset.703A27380719E236F17D09B9F5DFD292",
   //       "aws:asset:is-bundled": false,
   //       "aws:asset:property": "PropName",
   //     });
@@ -554,7 +554,7 @@ describe("s3-assets", () => {
   //     const md = Object.values(metadata)[0]![0]!
   //       .data as cxschema.AssetMetadataEntry;
   //     expect(md.path).toBe(
-  //       "asset.EBD21D757D188EF1FB59019F88B577F5",
+  //       "asset.703A27380719E236F17D09B9F5DFD292",
   //     );
   //   });
   // });

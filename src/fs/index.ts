@@ -33,9 +33,10 @@ export class FileSystem {
   /**
    * Produces fingerprint based on the contents of a single file or an entire directory tree.
    *
-   * Matches cdktn's own (non-canonical) asset hash: MD5 over raw file bytes
-   * in natural directory order. Nested symlinks are hashed by path+target,
-   * never followed; only a root-level symlink is followed.
+   * Equals cdktn's canonical asset hash (`canonicalAssetHashes`) of the
+   * directory as `copyDirectory` stages it: symlinks are followed per
+   * `options.follow`, excludes are applied, and every entry is framed with
+   * its sorted relative path and mode.
    *
    * The fingerprint will also include an extra string if defined in
    * `options.extraHash`.

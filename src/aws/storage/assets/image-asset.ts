@@ -535,6 +535,8 @@ export class DockerImageAsset extends Construct implements IAsset {
     const staging = new AssetStaging(this, "Staging", {
       ...props,
       follow: props.followSymlinks,
+      // The build context ships as a directory, so empty directories count.
+      archive: false,
       exclude,
       ignoreMode,
       sourcePath: dir,

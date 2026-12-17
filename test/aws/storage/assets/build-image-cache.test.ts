@@ -112,10 +112,10 @@ describe("build cache", () => {
     template.expect.toHaveResourceWithProperties(dockerImage.Image, {
       build: {
         builder: "default",
-        context: "assets/DockerAsset/5DE08ABECE802F1501FF14874D96AEA5",
+        context: "assets/DockerAsset/B669A3A1368C45CEBA0CD287F2229239",
       },
       triggers: {
-        dir_sha1: "5DE08ABECE802F1501FF14874D96AEA5",
+        dir_sha1: "B669A3A1368C45CEBA0CD287F2229239",
       },
     });
     // expect(
