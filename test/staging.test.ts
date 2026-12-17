@@ -1654,6 +1654,63 @@ describe("staging", () => {
   });
 });
 
+describe("staging one source as both an archive and a directory", () => {
+  let workspace: string;
+
+  beforeEach(() => {
+    AssetStaging.clearAssetHashCache();
+    workspace = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "staging-archive-flag-")),
+    );
+  });
+
+  afterEach(() => {
+    AssetStaging.clearAssetHashCache();
+    fs.rmSync(workspace, { recursive: true, force: true });
+  });
+
+  test("the two stagings in one synth do not share a cached hash", () => {
+    // GIVEN a tree with an empty directory, which only a directory hash counts
+    const sourcePath = path.join(workspace, "asset");
+    fs.mkdirSync(path.join(sourcePath, "empty"), { recursive: true });
+    fs.writeFileSync(
+      path.join(sourcePath, "index.js"),
+      "module.exports = 1;\n",
+    );
+    const stack = new MyStack(
+      Testing.stubVersion(
+        new App({
+          outdir: path.join(workspace, "cdktf.out"),
+          context: { cdktfJsonPath: path.join(workspace, "cdktf.json") },
+        }),
+      ),
+      "TestStack",
+    );
+
+    // WHEN the same source is staged as a zip and as a build context
+    const archive = new AssetStaging(stack, "Archive", { sourcePath });
+    const directory = new AssetStaging(stack, "Directory", {
+      sourcePath,
+      archive: false,
+    });
+
+    // THEN each gets its own hash
+    expect(archive.assetHash).toEqual(
+      FileSystem.fingerprint(sourcePath, {
+        archive: true,
+        exclude: [".is_custom_resource"],
+      }),
+    );
+    expect(directory.assetHash).toEqual(
+      FileSystem.fingerprint(sourcePath, {
+        archive: false,
+        exclude: [".is_custom_resource"],
+      }),
+    );
+    expect(directory.assetHash).not.toEqual(archive.assetHash);
+  });
+});
+
 describe("staging a link that leaves the asset root", () => {
   let workspace: string;
 

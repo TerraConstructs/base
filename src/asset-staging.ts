@@ -261,6 +261,9 @@ export class AssetStaging extends Construct {
       extraHash: props.extraHash,
       exclude: props.exclude,
       ignoreMode: props.ignoreMode,
+      // both change the staged tree and its hash
+      follow: props.follow,
+      archive: this.fingerprintOptions.archive,
       skip,
     });
 
