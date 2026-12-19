@@ -37,8 +37,8 @@ importers:
         specifier: 2.278.0
         version: 2.278.0
       '@cdktn/bundler-docker':
-        specifier: 0.2.0
-        version: 0.2.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
+        specifier: 0.2.1
+        version: 0.2.1(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/provider-archive':
         specifier: 15.0.0
         version: 15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
@@ -343,8 +343,8 @@ packages:
       cdktn: ^0.25.1
       constructs: ^10.6.0
 
-  '@cdktn/bundler-docker@0.2.0':
-    resolution: {integrity: sha512-07eaANOsxrftgxLqhOTAuWtCQMvZNU29uu9RZEVJuOca/Cgg29rnf2H5O0pGUWIquc/W+ewFtHTlsrgXOHYHMg==}
+  '@cdktn/bundler-docker@0.2.1':
+    resolution: {integrity: sha512-/HtS4tKo+JKBHRcMED2dBwQCPIbY7koR0OnhvnZ8ZrUHQ6xCveQcE+K52AKefVyy/btmxA8SPSjX9gMe9W4v5A==}
     peerDependencies:
       cdktn: ^0.25.0
       constructs: ^10.6.0
@@ -3294,7 +3294,7 @@ snapshots:
       cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2
 
-  '@cdktn/bundler-docker@0.2.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
+  '@cdktn/bundler-docker@0.2.1(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)':
     dependencies:
       cdktn: 0.25.1(constructs@10.7.2)
       constructs: 10.7.2

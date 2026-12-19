@@ -104,8 +104,9 @@ const project = new cdk.JsiiProject({
     "@aws-cdk/region-info@^2.278.0",
     // src/bundling.ts re-exports DockerBundler and BundlingFileAccess, so
     // this package's types are base's public API: jsii (JSII5) needs it as a
-    // peer, so consumers share one copy with base.
-    "@cdktn/bundler-docker@^0.2.0",
+    // peer, so consumers share one copy with base. 0.2.1 is the first
+    // release whose DockerBundler takes `volumes` and `volumesFrom`.
+    "@cdktn/bundler-docker@^0.2.1",
   ],
   // src/bundling.ts's public API also references these packages' types, so
   // jsii requires them declared as a real "dependency" (not devDependency).
@@ -125,7 +126,7 @@ const project = new cdk.JsiiProject({
     "constructs@10.7.0",
     "@aws-cdk/cloud-assembly-schema@55.0.0",
     "@aws-cdk/region-info@^2.278.0",
-    "@cdktn/bundler-docker@0.2.0",
+    "@cdktn/bundler-docker@0.2.1",
     "@jsii/spec@^1.102.0",
     "@mrgrain/jsii-struct-builder",
     "@types/mime-types",

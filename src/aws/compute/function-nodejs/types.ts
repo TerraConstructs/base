@@ -315,7 +315,10 @@ export interface BundlingOptions extends DockerRunOptions {
   /**
    * Which option to use to copy the source files to the docker container and output files back
    *
-   * `VOLUME_COPY` cannot be combined with `volumes` or `volumesFrom`.
+   * Under `VOLUME_COPY`, `volumes` are bind-mounted with `--mount`: the host
+   * path must exist, `consistency` and SELinux relabelling are not applied,
+   * and a `containerPath` of `/asset-input`, `/asset-output` or under
+   * `/asset-output` is rejected. The sources are mounted read-only.
    * @default - BundlingFileAccess.BIND_MOUNT
    */
   readonly bundlingFileAccess?: BundlingFileAccess;

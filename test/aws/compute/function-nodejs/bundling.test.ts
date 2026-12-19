@@ -1328,28 +1328,28 @@ function findParentTsConfigPath(
   );
 }
 
-test("VOLUME_COPY bundling refuses custom volumes rather than dropping them", () => {
-  const spawnSyncMock = jest.spyOn(child_process, "spawnSync").mockReturnValue({
-    status: 0,
-    stderr: Buffer.from("stderr"),
-    stdout: Buffer.from("stdout"),
-    pid: 123,
-    output: ["stdout", "stderr"],
-    signal: null,
-  });
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "volume-copy-"));
-  const source = path.join(scratch, "source");
-  const outputDir = path.join(scratch, "output");
-  fs.mkdirSync(source);
-  fs.mkdirSync(outputDir);
+describe.each([
+  ["BIND_MOUNT", BundlingFileAccess.BIND_MOUNT],
+  ["VOLUME_COPY", BundlingFileAccess.VOLUME_COPY],
+])("%s Docker bundling", (_, bundlingFileAccess) => {
+  test("mounts custom volumes and volumesFrom on the esbuild container", () => {
+    const spawnSyncMock = jest
+      .spyOn(child_process, "spawnSync")
+      .mockReturnValue({
+        status: 0,
+        stderr: Buffer.from("stderr"),
+        stdout: Buffer.from("stdout"),
+        pid: 123,
+        output: ["stdout", "stderr"],
+        signal: null,
+      });
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "nodejs-volumes-"));
+    const source = path.join(scratch, "source");
+    const outputDir = path.join(scratch, "output");
+    fs.mkdirSync(source);
+    fs.mkdirSync(outputDir);
 
-  try {
-    for (const extra of [
-      {
-        volumes: [{ hostPath: "/host-path", containerPath: "/container-path" }],
-      },
-      { volumesFrom: ["777f7dc92da7"] },
-    ]) {
+    try {
       const bundler = new Bundling(stack, {
         entry,
         projectRoot,
@@ -1357,21 +1357,31 @@ test("VOLUME_COPY bundling refuses custom volumes rather than dropping them", ()
         runtime: STANDARD_RUNTIME,
         architecture: Architecture.X86_64,
         forceDockerBundling: true,
-        bundlingFileAccess: BundlingFileAccess.VOLUME_COPY,
-        ...extra,
+        dockerImage: DockerImage.fromRegistry("my-image"),
+        bundlingFileAccess,
+        volumes: [{ hostPath: "/host-path", containerPath: "/container-path" }],
+        volumesFrom: ["777f7dc92da7"],
       });
 
-      expect(() => bundler.bundle({ source, outputDir })).toThrow(
-        /VOLUME_COPY.*volumes/,
+      bundler.bundle({ source, outputDir });
+
+      const esbuildRuns = spawnSyncMock.mock.calls
+        .map(([, args]) => (args ?? []) as string[])
+        .filter((args) => args[0] === "run" && args.includes("my-image"))
+        .filter((args) => args.join(" ").includes("esbuild"));
+      expect(esbuildRuns).toHaveLength(1);
+      const args = esbuildRuns[0];
+      const mounts = args
+        .filter((_arg, i) => i > 0 && ["-v", "--mount"].includes(args[i - 1]))
+        .join("\n");
+      expect(mounts).toMatch(
+        bundlingFileAccess === BundlingFileAccess.VOLUME_COPY
+          ? /^type=bind,source=\/host-path,target=\/container-path$/m
+          : /^\/host-path:\/container-path:/m,
       );
+      expect(args.join(" ")).toContain("--volumes-from 777f7dc92da7");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
     }
-    // no bundling container ran without the mounts it was configured with
-    expect(
-      spawnSyncMock.mock.calls.some(([, args]) =>
-        (args ?? []).join(" ").includes("esbuild"),
-      ),
-    ).toBe(false);
-  } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
-  }
+  });
 });
