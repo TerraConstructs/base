@@ -1327,3 +1327,51 @@ function findParentTsConfigPath(
     `No \`package.json\` file found within ${depth} parent directories`,
   );
 }
+
+test("VOLUME_COPY bundling refuses custom volumes rather than dropping them", () => {
+  const spawnSyncMock = jest.spyOn(child_process, "spawnSync").mockReturnValue({
+    status: 0,
+    stderr: Buffer.from("stderr"),
+    stdout: Buffer.from("stdout"),
+    pid: 123,
+    output: ["stdout", "stderr"],
+    signal: null,
+  });
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "volume-copy-"));
+  const source = path.join(scratch, "source");
+  const outputDir = path.join(scratch, "output");
+  fs.mkdirSync(source);
+  fs.mkdirSync(outputDir);
+
+  try {
+    for (const extra of [
+      {
+        volumes: [{ hostPath: "/host-path", containerPath: "/container-path" }],
+      },
+      { volumesFrom: ["777f7dc92da7"] },
+    ]) {
+      const bundler = new Bundling(stack, {
+        entry,
+        projectRoot,
+        depsLockFilePath,
+        runtime: STANDARD_RUNTIME,
+        architecture: Architecture.X86_64,
+        forceDockerBundling: true,
+        bundlingFileAccess: BundlingFileAccess.VOLUME_COPY,
+        ...extra,
+      });
+
+      expect(() => bundler.bundle({ source, outputDir })).toThrow(
+        /VOLUME_COPY.*volumes/,
+      );
+    }
+    // no bundling container ran without the mounts it was configured with
+    expect(
+      spawnSyncMock.mock.calls.some(([, args]) =>
+        (args ?? []).join(" ").includes("esbuild"),
+      ),
+    ).toBe(false);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});

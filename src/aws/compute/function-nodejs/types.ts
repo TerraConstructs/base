@@ -314,6 +314,8 @@ export interface BundlingOptions extends DockerRunOptions {
 
   /**
    * Which option to use to copy the source files to the docker container and output files back
+   *
+   * `VOLUME_COPY` cannot be combined with `volumes` or `volumesFrom`.
    * @default - BundlingFileAccess.BIND_MOUNT
    */
   readonly bundlingFileAccess?: BundlingFileAccess;

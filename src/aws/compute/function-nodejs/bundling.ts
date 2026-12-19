@@ -293,11 +293,15 @@ export class Bundling implements IAssetBundler {
       return BundleResult.directory(options.outputDir);
     }
 
-    // `DockerBundler` only bind-mounts source/outputDir and has no slot for
-    // extra `volumes`/`volumesFrom`, so the default (bind-mount) path runs
-    // the image directly to keep supporting those. `VOLUME_COPY` has no
-    // such extras to preserve, so it's left to `DockerBundler`.
+    // `DockerBundler` has no slot for extra `volumes`/`volumesFrom`, so the
+    // default (bind-mount) path runs the image directly to keep them, and
+    // `VOLUME_COPY` refuses them rather than bundling without them.
     if (this.bundlingFileAccess === BundlingFileAccess.VOLUME_COPY) {
+      if (this.volumes?.length || this.volumesFrom?.length) {
+        throw new Error(
+          "BundlingFileAccess.VOLUME_COPY does not support `volumes` or `volumesFrom`; use BundlingFileAccess.BIND_MOUNT to mount extra volumes.",
+        );
+      }
       const dockerBundler = new DockerBundler({
         image: this.image.image,
         command: this.command,
