@@ -1,7 +1,6 @@
 // https://github.com/aws/aws-cdk/blob/v2.168.0/packages/aws-cdk-lib/aws-ecr-assets/lib/image-asset.ts
 
 import * as fs from "fs";
-import * as os from "os";
 import * as path from "path";
 import { Annotations, Token } from "cdktn";
 import { Construct } from "constructs";
@@ -17,6 +16,7 @@ import {
   UnscopedValidationError,
   IAsset,
 } from "../../..";
+import { scratchDir } from "../../../private/scratch-dir";
 import { AwsStack } from "../../aws-stack";
 
 /**
@@ -498,16 +498,15 @@ export class DockerImageAsset extends Construct implements IAsset {
     exclude.push("cdk.out");
 
     // Negation entries only do anything with a Docker-ignore-aware matcher
-    // (see note above); pre-filter into a scratch copy so TerraformAsset,
-    // whose own matcher doesn't understand `!`, sees exactly the right
-    // files. Skipped when nothing actually negates, which is the common
-    // case (no .dockerignore, no user-supplied negation) -- the Dockerfile
-    // negation above is then a guaranteed no-op, so re-copying would only
-    // add I/O for no behavior change.
+    // (see note above), and cdktn core keeps every symlink as a link while
+    // base follows them per `followSymlinks`. Pre-filter into a scratch copy
+    // so TerraformAsset, whose own matcher doesn't understand `!`, sees
+    // exactly the right files with the right links followed. The Dockerfile
+    // negation above means this runs for every image asset.
     let sourceDir = dir;
     let sourceExclude: string[] | undefined = exclude;
     if (exclude.some((pattern) => pattern.startsWith("!"))) {
-      sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), "tcons-dockerignore-"));
+      sourceDir = scratchDir("tcons-dockerignore-");
       // This copy is base's own, so it follows links per `followSymlinks`
       // (cdktn core would keep them as links).
       FileSystem.copyDirectory(dir, sourceDir, {
