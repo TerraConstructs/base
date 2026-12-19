@@ -11,6 +11,11 @@
       "type": "build"
     },
     {
+      "name": "@cdktn/bundler-docker",
+      "version": "0.2.0",
+      "type": "build"
+    },
+    {
       "name": "@cdktn/provider-archive",
       "version": "15.0.0",
       "type": "build"
@@ -207,6 +212,11 @@
       "type": "peer"
     },
     {
+      "name": "@cdktn/bundler-docker",
+      "version": "^0.2.0",
+      "type": "peer"
+    },
+    {
       "name": "@cdktn/provider-archive",
       "version": "^15.0.0",
       "type": "peer"
@@ -254,11 +264,6 @@
     {
       "name": "@cdktn/bundler-dereference",
       "version": "^0.1.0",
-      "type": "runtime"
-    },
-    {
-      "name": "@cdktn/bundler-docker",
-      "version": "^0.2.0",
       "type": "runtime"
     },
     {

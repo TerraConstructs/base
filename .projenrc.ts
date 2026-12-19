@@ -102,18 +102,17 @@ const project = new cdk.JsiiProject({
     "constructs@^10.7.2",
     "@aws-cdk/cloud-assembly-schema@^55.0.0",
     "@aws-cdk/region-info@^2.278.0",
+    // src/bundling.ts re-exports DockerBundler and BundlingFileAccess, so
+    // this package's types are base's public API: jsii (JSII5) needs it as a
+    // peer, so consumers share one copy with base.
+    "@cdktn/bundler-docker@^0.2.0",
   ],
-  // src/bundling.ts's public API (DockerImage, BundlingOptions, etc.)
-  // references these packages' types directly, so jsii requires them
-  // declared as a real "dependency" (not devDependency).
+  // src/bundling.ts's public API also references these packages' types, so
+  // jsii requires them declared as a real "dependency" (not devDependency).
   //
   // @cdktn/bundler-dereference is used internally only (no type of it is in
   // base's public API), so it stays a plain dependency.
-  deps: [
-    "@cdktn/bundler-docker@^0.2.0",
-    "@cdktn/bundler-local@^0.1.0",
-    "@cdktn/bundler-dereference@^0.1.0",
-  ],
+  deps: ["@cdktn/bundler-local@^0.1.0", "@cdktn/bundler-dereference@^0.1.0"],
   devDeps: [
     "cdktn@0.25.1",
     "@cdktn/provider-aws@26.0.0",
@@ -126,6 +125,7 @@ const project = new cdk.JsiiProject({
     "constructs@10.7.0",
     "@aws-cdk/cloud-assembly-schema@55.0.0",
     "@aws-cdk/region-info@^2.278.0",
+    "@cdktn/bundler-docker@0.2.0",
     "@jsii/spec@^1.102.0",
     "@mrgrain/jsii-struct-builder",
     "@types/mime-types",

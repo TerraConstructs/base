@@ -363,6 +363,7 @@
             "update",
             "@aws-cdk/cloud-assembly-schema",
             "@aws-cdk/region-info",
+            "@cdktn/bundler-docker",
             "@cdktn/provider-archive",
             "@cdktn/provider-aws",
             "@cdktn/provider-cfncompat",
@@ -402,7 +403,6 @@
             "mime-types",
             "minimatch",
             "@cdktn/bundler-dereference",
-            "@cdktn/bundler-docker",
             "@cdktn/bundler-local"
           ]
         },

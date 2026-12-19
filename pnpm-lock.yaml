@@ -14,9 +14,6 @@ importers:
       '@cdktn/bundler-dereference':
         specifier: ^0.1.0
         version: 0.1.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
-      '@cdktn/bundler-docker':
-        specifier: ^0.2.0
-        version: 0.2.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/bundler-local':
         specifier: ^0.1.0
         version: 0.1.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
@@ -39,6 +36,9 @@ importers:
       '@aws-cdk/region-info':
         specifier: 2.278.0
         version: 2.278.0
+      '@cdktn/bundler-docker':
+        specifier: 0.2.0
+        version: 0.2.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
       '@cdktn/provider-archive':
         specifier: 15.0.0
         version: 15.0.0(cdktn@0.25.1(constructs@10.7.2))(constructs@10.7.2)
