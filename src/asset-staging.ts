@@ -14,8 +14,6 @@
 // instead of cdktn's own MD5 one.
 
 import * as crypto from "crypto";
-import * as fs from "fs";
-import * as os from "os";
 import * as path from "path";
 import {
   AssetHashType,
@@ -37,30 +35,6 @@ export { AssetPackaging, TerraformAsset, AssetType };
 export type { IAssetPackaging };
 
 /**
- * Cache for OUTPUT hash type bundling results, keyed by bundler identity +
- * source path + exclude + extraHash.
- *
- * Avoids re-running an identical bundle for every asset that references the
- * same source and bundler within a synth: a cache hit copies the
- * previously-produced output directory instead of re-invoking the bundler,
- * so the staged bytes always match what was actually hashed (unlike a
- * hash-only cache, which can leave a second instance staging unbundled
- * source under a hash computed from bundled output).
- */
-const OUTPUT_BUNDLE_CACHE = new Map<
-  string,
-  {
-    readonly sha256: string;
-    readonly storedPath: string;
-    readonly outputType: BundleOutputType;
-  }
->();
-
-function sha256(input: string): string {
-  return crypto.createHash("sha256").update(input).digest("hex");
-}
-
-/**
  * MD5 fold, truncated to 32 and uppercased: #166's (and cdktn's) convention
  * for a hash derived from another value.
  */
@@ -73,10 +47,12 @@ function md5Fold(value: string, extra?: string): string {
 }
 
 /**
- * Wraps a user-supplied bundler for `OUTPUT` hashing: dedups identical
- * builds via `OUTPUT_BUNDLE_CACHE` and captures a SHA256 fingerprint of the
- * produced directory (AWS CDK compatibility; cdktn's own `assetHash` is
- * MD5-based) for the caller to read back once `bundle()` has run.
+ * Wraps a user-supplied bundler for `OUTPUT` hashing and captures a SHA256
+ * fingerprint of the produced directory (AWS CDK compatibility; cdktn's own
+ * `assetHash` is MD5-based) for the caller to read back once `bundle()` has
+ * run. cdktn builds an `OUTPUT` asset once and stages that same build, so
+ * nothing is cached across assets: a cache keyed on anything short of the
+ * built bytes could serve one asset another's output.
  */
 class CapturingOutputBundler implements IAssetBundler {
   public readonly bundlerKey?: string;
@@ -85,7 +61,6 @@ class CapturingOutputBundler implements IAssetBundler {
 
   constructor(
     private readonly inner: IAssetBundler,
-    private readonly cacheKey: string,
     private readonly fingerprintOptions: {
       readonly archive: boolean;
       readonly extraHash?: string;
@@ -100,21 +75,6 @@ class CapturingOutputBundler implements IAssetBundler {
   }
 
   public bundle(options: BundleOptions): BundleResult {
-    const cached = OUTPUT_BUNDLE_CACHE.get(this.cacheKey);
-    if (cached) {
-      this.hash = cached.sha256;
-      if (cached.outputType === BundleOutputType.FILE) {
-        const dest = path.join(
-          options.outputDir,
-          path.basename(cached.storedPath),
-        );
-        fs.copyFileSync(cached.storedPath, dest);
-        return BundleResult.file(dest);
-      }
-      FileSystem.copyDirectory(cached.storedPath, options.outputDir);
-      return BundleResult.directory(options.outputDir);
-    }
-
     const result = this.inner.bundle(options);
     if (result.isDeclined) {
       return result;
@@ -128,23 +88,6 @@ class CapturingOutputBundler implements IAssetBundler {
         this.fingerprintOptions.archive &&
         result.outputType !== BundleOutputType.FILE,
       extraHash: this.fingerprintOptions.extraHash,
-    });
-
-    const scratch = fs.mkdtempSync(
-      path.join(os.tmpdir(), "tcons-bundle-cache-"),
-    );
-    let storedPath: string;
-    if (result.outputType === BundleOutputType.FILE) {
-      storedPath = path.join(scratch, path.basename(produced));
-      fs.copyFileSync(produced, storedPath);
-    } else {
-      storedPath = scratch;
-      FileSystem.copyDirectory(produced, storedPath);
-    }
-    OUTPUT_BUNDLE_CACHE.set(this.cacheKey, {
-      sha256: digest,
-      storedPath,
-      outputType: result.outputType!,
     });
 
     this.hash = digest;
@@ -227,17 +170,7 @@ export function resolveSha256AssetHash(
     (props.assetHash ? AssetHashType.CUSTOM : AssetHashType.SOURCE);
 
   if (hashType === AssetHashType.OUTPUT && props.bundler) {
-    const sourcePath = path.resolve(props.sourcePath);
-    const cacheKey = sha256(
-      JSON.stringify({
-        sourcePath,
-        exclude: props.exclude,
-        extraHash: props.extraHash,
-        bundlerKey: props.bundler.bundlerKey,
-        archive: props.archive ?? false,
-      }),
-    );
-    const capturing = new CapturingOutputBundler(props.bundler, cacheKey, {
+    const capturing = new CapturingOutputBundler(props.bundler, {
       archive: props.archive ?? false,
       extraHash: props.extraHash,
     });

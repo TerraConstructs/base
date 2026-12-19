@@ -104,10 +104,8 @@ describe("TerraConstructs asset hashing", () => {
     });
   });
 
-  describe("OUTPUT hash type caching", () => {
-    test("dedups an identical bundle and keys both assets on the output", () => {
-      const fingerPrintSpy = jest.spyOn(FileSystem, "fingerprint");
-
+  describe("OUTPUT hash type", () => {
+    test("keys identical assets on the bundled output", () => {
       const bundle = jest.fn((options: { outputDir: string }) => {
         fs.writeFileSync(
           path.join(options.outputDir, "bundle.js"),
@@ -145,14 +143,11 @@ describe("TerraConstructs asset hashing", () => {
       });
       resolved2.finalize(asset2);
 
-      // THEN - the real bundler only ran once (second instance hit the
-      // cache), but both ended up with the key of the bundled output.
-      expect(bundle).toHaveBeenCalledTimes(1);
+      // THEN - both are keyed on the bundled output, not the source.
       expect(asset1.assetHash).toEqual(asset2.assetHash);
       const output = fs.mkdtempSync(path.join(os.tmpdir(), "expected-"));
       fs.writeFileSync(path.join(output, "bundle.js"), "bundled content");
       expect(asset1.assetHash).toEqual(FileSystem.fingerprint(output));
-      expect(fingerPrintSpy.mock.calls.length).toBeGreaterThan(0);
     });
   });
 

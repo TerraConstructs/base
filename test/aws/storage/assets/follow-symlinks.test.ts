@@ -122,6 +122,29 @@ describe("followSymlinks on the cdktn asset pipeline", () => {
     expect(() => app.synth()).toThrow();
   });
 
+  test("EXTERNAL and ALWAYS on the same source ship different trees", () => {
+    const { stack } = makeStack();
+    const external = new Asset(stack, "External", {
+      path: source,
+      followSymlinks: SymlinkFollowMode.EXTERNAL,
+    });
+    const always = new Asset(stack, "Always", {
+      path: source,
+      followSymlinks: SymlinkFollowMode.ALWAYS,
+    });
+
+    // ALWAYS dereferences the in-root alias.js link; EXTERNAL keeps it.
+    expect(always.assetHash).not.toEqual(external.assetHash);
+  });
+
+  test("a later synth in the same process sees an edited source", () => {
+    const first = new Asset(makeStack().stack, "Asset", { path: source });
+    fs.writeFileSync(path.join(workspace, "shared", "lib.js"), "exports.v=2;");
+    const second = new Asset(makeStack().stack, "Asset", { path: source });
+
+    expect(second.assetHash).not.toEqual(first.assetHash);
+  });
+
   test("BLOCK_EXTERNAL is rejected", () => {
     const { stack } = makeStack();
     expect(
