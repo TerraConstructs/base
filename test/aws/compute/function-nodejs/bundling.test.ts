@@ -20,7 +20,10 @@ import {
   Runtime,
   RuntimeFamily,
 } from "../../../../src/aws/compute";
-import { Bundling } from "../../../../src/aws/compute/function-nodejs/bundling";
+import {
+  Bundling,
+  BundlingProps,
+} from "../../../../src/aws/compute/function-nodejs/bundling";
 import { PackageInstallation } from "../../../../src/aws/compute/function-nodejs/package-installation";
 import {
   Charset,
@@ -1384,4 +1387,25 @@ describe.each([
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+});
+
+test("Docker bundles with different mounts do not share a build", () => {
+  const keyFor = (extra: Partial<BundlingProps>) =>
+    new Bundling(stack, {
+      entry,
+      projectRoot,
+      depsLockFilePath,
+      runtime: STANDARD_RUNTIME,
+      architecture: Architecture.X86_64,
+      forceDockerBundling: true,
+      ...extra,
+    }).bundlerKey;
+
+  const keys = [
+    keyFor({}),
+    keyFor({ volumes: [{ hostPath: "/a", containerPath: "/cache" }] }),
+    keyFor({ volumes: [{ hostPath: "/b", containerPath: "/cache" }] }),
+    keyFor({ volumesFrom: ["777f7dc92da7"] }),
+  ];
+  expect(new Set(keys).size).toBe(keys.length);
 });

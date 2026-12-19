@@ -279,13 +279,22 @@ export class Bundling implements IAssetBundler {
       this.local = this.getLocalBundlingProvider();
     }
 
-    this.bundlerKey = BundlerKey.of(
+    let key = BundlerKey.of(
       "nodejs-esbuild",
       this.image.image,
       ...this.command,
-    )
-      .withEnv(this.environment ?? {})
-      .toString();
+    );
+    // Mounts can change what the build sees, so they split the per-App build
+    // cache. Only added when set, so existing keys stay unchanged.
+    if (this.volumes?.length) {
+      key = key.add(
+        `volumes=${JSON.stringify(this.volumes.map((v) => [v.hostPath, v.containerPath]))}`,
+      );
+    }
+    if (this.volumesFrom?.length) {
+      key = key.add(`volumesFrom=${JSON.stringify(this.volumesFrom)}`);
+    }
+    this.bundlerKey = key.withEnv(this.environment ?? {}).toString();
   }
 
   public bundle(options: BundleOptions): BundleResult {
