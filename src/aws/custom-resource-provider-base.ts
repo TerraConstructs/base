@@ -20,7 +20,7 @@ import {
 import { FileAssetPackaging } from "../assets";
 import { Duration } from "../duration";
 import { ValidationError } from "../errors";
-import { FileSystem } from "../fs";
+import { scratchDir } from "../private/scratch-dir";
 import { Size } from "../size";
 
 const ENTRYPOINT_FILENAME = "__entrypoint__";
@@ -307,7 +307,7 @@ export abstract class CustomResourceProviderBase extends Construct {
     codeHash: string;
   } {
     let codeHandler = "index.handler";
-    const stagingDirectory = FileSystem.mkdtemp("cdk-custom-resource");
+    const stagingDirectory = scratchDir("cdk-custom-resource");
     fs.cpSync(props.codeDirectory, stagingDirectory, {
       recursive: true,
       filter: (src) => !src.endsWith(".ts"),
@@ -326,7 +326,7 @@ export abstract class CustomResourceProviderBase extends Construct {
     // the zip is staged through cdktn's `TerraformAsset` and registered via
     // `stack.addFileAsset` with `deployTime: true`. `TerraformAsset` copies
     // the source at synth time (not in its constructor), so the temporary
-    // directory must outlive this call and is not removed here.
+    // directory must outlive this call: it is removed at process exit.
     const resolved = resolveSha256AssetHash({
       sourcePath: stagingDirectory,
       archive: true,

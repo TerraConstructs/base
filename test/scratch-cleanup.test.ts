@@ -59,4 +59,25 @@ describe("scratch directories are removed once the app has synthesized", () => {
       [],
     );
   }, 120_000);
+
+  test("CustomResourceProvider handler copy", () => {
+    const leftover = leftoverScratch(`
+      const { CustomResourceProvider, CustomResourceProviderRuntime } = require("./src/aws");
+      CustomResourceProvider.getOrCreate(stack, "Custom:MyResourceType", {
+        codeDirectory: ${JSON.stringify(
+          path.join(
+            __dirname,
+            "aws",
+            "custom-resource-provider",
+            "mock-provider",
+          ),
+        )},
+        runtime: CustomResourceProviderRuntime.NODEJS_20_X,
+      });
+    `);
+
+    expect(leftover.filter((e) => e.startsWith("cdk-custom-resource"))).toEqual(
+      [],
+    );
+  }, 120_000);
 });
