@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { App, AssetType, TerraformAsset, TerraformStack, Testing } from "cdktn";
-import { AssetStaging, FileSystem } from "../../src";
+import { FileSystem, resolveSha256AssetHash } from "../../src";
 
 // Base's fingerprint of a source tree must equal cdktn's canonical hash of the
 // tree base stages from it, so adopting cdktn's native asset pipeline later
@@ -69,35 +69,30 @@ describe("fingerprint parity with cdktn canonicalAssetHashes", () => {
     }
   }
 
-  test("an AssetStaging hash equals cdktn's ARCHIVE hash of the staged directory", () => {
-    const app = Testing.stubVersion(
-      new App({
-        outdir: path.join(workspace, "cdktf.out"),
-        context: { cdktfJsonPath: path.join(workspace, "cdktf.json") },
-      }),
-    );
-    const stack = new TerraformStack(app, "stack");
+  test("a zipped asset's key equals cdktn's ARCHIVE hash of base's copy", () => {
+    const options = { exclude: ["*.env"] };
+    const copy = path.join(workspace, "copy");
+    FileSystem.copyDirectory(source, copy, options);
 
-    const staging = new AssetStaging(stack, "asset", {
-      sourcePath: source,
-      exclude: ["*.env"],
-    });
-
-    // the staged tree really has the shapes this test is about
-    const staged = staging.absoluteStagedPath;
-    expect(fs.existsSync(path.join(staged, "secret.env"))).toBe(false);
-    expect(fs.lstatSync(path.join(staged, "alias.js")).isSymbolicLink()).toBe(
+    // the copied tree really has the shapes this test is about
+    expect(fs.existsSync(path.join(copy, "secret.env"))).toBe(false);
+    expect(fs.lstatSync(path.join(copy, "alias.js")).isSymbolicLink()).toBe(
       true,
     );
     expect(
-      fs.lstatSync(path.join(staged, "node_modules", "shared")).isDirectory(),
+      fs.lstatSync(path.join(copy, "node_modules", "shared")).isDirectory(),
     ).toBe(true);
-    expect(fs.statSync(path.join(staged, "run.sh")).mode.toString(8)).toMatch(
+    expect(fs.statSync(path.join(copy, "run.sh")).mode.toString(8)).toMatch(
       /755$/,
     );
 
-    expect(staging.assetHash).toEqual(
-      cdktnCanonicalHash(staged, AssetType.ARCHIVE),
+    const resolved = resolveSha256AssetHash({
+      sourcePath: source,
+      archive: true,
+      ...options,
+    });
+    expect(resolved.assetHash).toEqual(
+      cdktnCanonicalHash(copy, AssetType.ARCHIVE),
     );
   });
 

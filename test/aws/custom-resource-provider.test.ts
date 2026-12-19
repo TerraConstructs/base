@@ -15,7 +15,7 @@ import {
 import { App, Testing } from "cdktn";
 import "cdktn/lib/testing/adapters/jest";
 import { Construct } from "constructs";
-import { AssetStaging, Duration, Size } from "../../src";
+import { Duration, Size, TerraformAsset } from "../../src";
 import {
   AwsStack,
   AwsStackProps,
@@ -35,6 +35,11 @@ const TEST_HANDLER = path.join(
   "custom-resource-provider",
   "mock-provider",
 );
+// The directory base hands to TerraformAsset, which zips it at synth time.
+function stagedSource(asset: TerraformAsset): string {
+  return (asset as unknown as { sourcePath: string }).sourcePath;
+}
+
 // AssetStaging stages next to cdktf.json (tcons-staging/ is gitignored).
 const CDKTFJSON_PATH = path.join(
   __dirname,
@@ -158,13 +163,13 @@ describe("custom resource provider", () => {
     );
 
     // THEN
-    const staging = provider.node.tryFindChild("Staging") as AssetStaging;
-    expect(staging).toBeInstanceOf(AssetStaging);
+    const staging = provider.node.tryFindChild("Staging") as TerraformAsset;
+    expect(staging).toBeInstanceOf(TerraformAsset);
     expect(provider.codeHash).toEqual(staging.assetHash);
-    const files = fs.readdirSync(staging.absoluteStagedPath).sort();
+    const files = fs.readdirSync(stagedSource(staging)).sort();
     expect(files).toEqual(["__entrypoint__.js", "index.js"]);
     const entrypoint = fs.readFileSync(
-      path.join(staging.absoluteStagedPath, "__entrypoint__.js"),
+      path.join(stagedSource(staging), "__entrypoint__.js"),
       "utf-8",
     );
     expect(entrypoint).toContain(
@@ -196,8 +201,8 @@ describe("custom resource provider", () => {
     );
 
     // THEN
-    const staging = provider.node.tryFindChild("Staging") as AssetStaging;
-    expect(fs.readdirSync(staging.absoluteStagedPath)).toEqual(["index.js"]);
+    const staging = provider.node.tryFindChild("Staging") as TerraformAsset;
+    expect(fs.readdirSync(stagedSource(staging))).toEqual(["index.js"]);
     new Template(stack)
       .expectResources(lambdaFunction.LambdaFunction)
       .toEqual([expect.objectContaining({ handler: "index.handler" })]);
@@ -224,8 +229,8 @@ describe("custom resource provider", () => {
     );
 
     // THEN
-    const staging = provider.node.tryFindChild("Staging") as AssetStaging;
-    expect(fs.readdirSync(staging.absoluteStagedPath).sort()).toEqual([
+    const staging = provider.node.tryFindChild("Staging") as TerraformAsset;
+    expect(fs.readdirSync(stagedSource(staging)).sort()).toEqual([
       "__entrypoint__.js",
       "index.js",
     ]);

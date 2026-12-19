@@ -3,12 +3,40 @@
 import { spawnSync } from "child_process";
 import * as crypto from "crypto";
 import { isAbsolute, join } from "path";
+import { BundlingFileAccess, DockerBundler } from "@cdktn/bundler-docker";
+import type { DockerBundlerProps } from "@cdktn/bundler-docker";
+import { LocalBundler } from "@cdktn/bundler-local";
+import type { LocalBundlerProps } from "@cdktn/bundler-local";
+import { BundlerKey, BundleResult } from "cdktn";
+import type { IAssetBundler, BundleOptions } from "cdktn";
 import { DockerCacheOption } from "./assets";
 import { ExecutionError } from "./errors";
 import { FileSystem } from "./fs";
-// TODO: Replace with @cdktn/provider-docker?
-import { dockerExec } from "./private/asset-staging";
+import { dockerExec } from "./private/docker-exec";
 import { quiet, reset } from "./private/jsii-deprecated";
+
+// Re-export the cdktn bundling model: `DockerBundler` and `LocalBundler` live
+// in `@cdktn/bundler-docker`/`@cdktn/bundler-local` and implement
+// `IAssetBundler` (returning a `BundleResult` from `bundle()`), so
+// TerraConstructs forwards them rather than wrapping or reimplementing.
+//
+// The published `@cdktn/bundler-docker` only runs registry images, so the
+// image helpers TerraConstructs needs (`DockerImage.fromBuild` for
+// `Code.fromDockerBuild` and the esbuild Docker fallback, `cp`,
+// `volumesFrom`) stay defined below.
+export {
+  BundlingFileAccess,
+  DockerBundler,
+  LocalBundler,
+  BundlerKey,
+  BundleResult,
+};
+export type {
+  DockerBundlerProps,
+  LocalBundlerProps,
+  IAssetBundler,
+  BundleOptions,
+};
 
 /**
  * Methods to build Docker CLI arguments for builds using secrets.
@@ -26,127 +54,6 @@ export class DockerBuildSecret {
   public static fromSrc(src: string): string {
     return `src=${src}`;
   }
-}
-
-/**
- * Bundling options
- *
- */
-export interface BundlingOptions {
-  /**
-   * The Docker image where the command will run.
-   */
-  readonly image: DockerImage;
-
-  /**
-   * The entrypoint to run in the Docker container.
-   *
-   * Example value: `['/bin/sh', '-c']`
-   *
-   * @see https://docs.docker.com/engine/reference/builder/#entrypoint
-   *
-   * @default - run the entrypoint defined in the image
-   */
-  readonly entrypoint?: string[];
-
-  /**
-   * The command to run in the Docker container.
-   *
-   * Example value: `['npm', 'install']`
-   *
-   * @see https://docs.docker.com/engine/reference/run/
-   *
-   * @default - run the command defined in the image
-   */
-  readonly command?: string[];
-
-  /**
-   * Additional Docker volumes to mount.
-   *
-   * @default - no additional volumes are mounted
-   */
-  readonly volumes?: DockerVolume[];
-
-  /**
-   * Where to mount the specified volumes from
-   * @see https://docs.docker.com/engine/reference/commandline/run/#mount-volumes-from-container---volumes-from
-   * @default - no containers are specified to mount volumes from
-   */
-  readonly volumesFrom?: string[];
-
-  /**
-   * The environment variables to pass to the Docker container.
-   *
-   * @default - no environment variables.
-   */
-  readonly environment?: { [key: string]: string };
-
-  /**
-   * Working directory inside the Docker container.
-   *
-   * @default /asset-input
-   */
-  readonly workingDirectory?: string;
-
-  /**
-   * The user to use when running the Docker container.
-   *
-   *   user | user:group | uid | uid:gid | user:gid | uid:group
-   *
-   * @see https://docs.docker.com/engine/reference/run/#user
-   *
-   * @default - uid:gid of the current user or 1000:1000 on Windows
-   */
-  readonly user?: string;
-
-  /**
-   * Local bundling provider.
-   *
-   * The provider implements a method `tryBundle()` which should return `true`
-   * if local bundling was performed. If `false` is returned, docker bundling
-   * will be done.
-   *
-   * @default - bundling will only be performed in a Docker container
-   *
-   */
-  readonly local?: ILocalBundling;
-
-  /**
-   * The type of output that this bundling operation is producing.
-   *
-   * @default BundlingOutput.AUTO_DISCOVER
-   *
-   */
-  readonly outputType?: BundlingOutput;
-
-  /**
-   * [Security configuration](https://docs.docker.com/engine/reference/run/#security-configuration)
-   * when running the docker container.
-   *
-   * @default - no security options
-   */
-  readonly securityOpt?: string;
-  /**
-   * Docker [Networking options](https://docs.docker.com/engine/reference/commandline/run/#connect-a-container-to-a-network---network)
-   *
-   * @default - no networking options
-   */
-  readonly network?: string;
-
-  /**
-   * The access mechanism used to make source files available to the bundling container and to return the bundling output back to the host.
-   * @default - BundlingFileAccess.BIND_MOUNT
-   */
-  readonly bundlingFileAccess?: BundlingFileAccess;
-
-  /**
-   * Platform to build for. _Requires Docker Buildx_.
-   *
-   * Specify this property to build images on a specific platform.
-   *
-   * @default - no platform specified (the current machine architecture will be used)
-   */
-  readonly platform?: string;
 }
 
 /**
@@ -181,39 +88,6 @@ export enum BundlingOutput {
    * Similar to ARCHIVED but for non-archive files
    */
   SINGLE_FILE = "single-file",
-}
-
-/**
- * Local bundling
- *
- */
-export interface ILocalBundling {
-  /**
-   * This method is called before attempting docker bundling to allow the
-   * bundler to be executed locally. If the local bundler exists, and bundling
-   * was performed locally, return `true`. Otherwise, return `false`.
-   *
-   * @param outputDir the directory where the bundled asset should be output
-   * @param options bundling options for this asset
-   */
-  tryBundle(outputDir: string, options: BundlingOptions): boolean;
-}
-
-/**
- * The access mechanism used to make source files available to the bundling container and to return the bundling output back to the host
- */
-export enum BundlingFileAccess {
-  /**
-   * Creates temporary volumes and containers to copy files from the host to the bundling container and back.
-   * This is slower, but works also in more complex situations with remote or shared docker sockets.
-   */
-  VOLUME_COPY = "VOLUME_COPY",
-
-  /**
-   * The source and output folders will be mounted as bind mount from the host system
-   * This is faster and simpler, but less portable than `VOLUME_COPY`.
-   */
-  BIND_MOUNT = "BIND_MOUNT",
 }
 
 /**

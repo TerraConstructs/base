@@ -86,7 +86,7 @@ exports[`EnvironmentFile synth EnvironmentFile.fromAsset synth matches snapshot 
       "FileAsset_S3": {
         "bucket": "\${aws_s3_bucket.AssetBucket.bucket}",
         "key": "F230880006D739ECF8DE5B34CB02FEDE.env",
-        "source": "assets/FileAsset/F230880006D739ECF8DE5B34CB02FEDE/asset.F230880006D739ECF8DE5B34CB02FEDE.env",
+        "source": "assets/Container_EnvironmentFile_Stage_3ED61EC8/F230880006D739ECF8DE5B34CB02FEDE/test-envfile.env",
         "source_hash": "F230880006D739ECF8DE5B34CB02FEDE"
       }
     }

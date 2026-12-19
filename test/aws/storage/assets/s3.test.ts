@@ -49,7 +49,8 @@ describe("s3-assets", () => {
       // path: "asset.703A27380719E236F17D09B9F5DFD292",
       bucket: "${aws_s3_bucket.AssetBucket.bucket}",
       key: "703A27380719E236F17D09B9F5DFD292.zip",
-      source: "assets/FileAsset/703A27380719E236F17D09B9F5DFD292/archive.zip",
+      source:
+        "assets/MyAsset_Stage_7DFEE3E1/703A27380719E236F17D09B9F5DFD292/archive.zip",
       source_hash: "703A27380719E236F17D09B9F5DFD292",
     });
 
@@ -122,7 +123,7 @@ describe("s3-assets", () => {
       key: "8E19C489D05823AFB12AED4AAA9FD334.txt",
       // path: "asset.8E19C489D05823AFB12AED4AAA9FD334.txt",
       source:
-        "assets/FileAsset/8E19C489D05823AFB12AED4AAA9FD334/asset.8E19C489D05823AFB12AED4AAA9FD334.txt",
+        "assets/MyAsset_Stage_7DFEE3E1/8E19C489D05823AFB12AED4AAA9FD334/file-asset.txt",
       source_hash: "8E19C489D05823AFB12AED4AAA9FD334",
     });
 
@@ -219,7 +220,7 @@ describe("s3-assets", () => {
         new Asset(stack, "MyDirectory", {
           path: "/path/not/found/" + Math.random() * 999999,
         }),
-    ).toThrow(/Cannot find asset/);
+    ).toThrow(/ENOENT|Cannot find asset/);
   });
 
   test("multiple assets under the same parent", () => {
