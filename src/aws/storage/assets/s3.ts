@@ -181,6 +181,7 @@ export class Asset extends Construct implements cdk.IAsset {
       assetHash,
       assetHashType: links.assetHashType,
       bundler: links.bundler,
+      scope: this,
     });
 
     const tfAsset = new cdk.TerraformAsset(this, "Stage", {

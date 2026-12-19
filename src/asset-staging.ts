@@ -14,6 +14,7 @@
 // instead of cdktn's own MD5 one.
 
 import * as crypto from "crypto";
+import * as fs from "fs";
 import * as path from "path";
 import {
   AssetHashType,
@@ -29,7 +30,9 @@ import type {
   BundleOptions,
   IAssetPackaging,
 } from "cdktn";
+import type { IConstruct } from "constructs";
 import { FileSystem, SymlinkFollowMode } from "./fs";
+import { scratchDir } from "./private/scratch-dir";
 
 export { AssetPackaging, TerraformAsset, AssetType };
 export type { IAssetPackaging };
@@ -47,21 +50,78 @@ function md5Fold(value: string, extra?: string): string {
 }
 
 /**
- * Wraps a user-supplied bundler for `OUTPUT` hashing and captures a SHA256
- * fingerprint of the produced directory (AWS CDK compatibility; cdktn's own
- * `assetHash` is MD5-based) for the caller to read back once `bundle()` has
- * run. cdktn builds an `OUTPUT` asset once and stages that same build, so
- * nothing is cached across assets: a cache keyed on anything short of the
- * built bytes could serve one asset another's output.
+ * A build kept for reuse by later assets with identical inputs.
  */
-class CapturingOutputBundler implements IAssetBundler {
+interface CachedBuild {
+  readonly storedPath: string;
+  readonly outputType: BundleOutputType;
+  /** The `OUTPUT` key of the build, when it was taken. */
+  readonly digest?: string;
+}
+
+/**
+ * Builds kept per construct-tree root (the `App`), so one handler bundled for
+ * many functions is built once per synth. Scoped like cdktn core's own source
+ * hash cache: a new App, as every synth or watch rebuild makes, starts empty,
+ * so an edited source is always rebuilt. `OUTPUT` keys carry no source
+ * fingerprint: walking a `NodejsFunction` project root costs more than the
+ * build it would save. `SOURCE` keys reuse the source hash already taken.
+ */
+const buildCachesByRoot = new WeakMap<IConstruct, Map<string, CachedBuild>>();
+
+/**
+ * The key a build is cached under, or undefined when it must not be cached.
+ *
+ * Only a bundler that declares its identity (`bundlerKey`) is cached: without
+ * one, two bundlers on the same source (e.g. two symlink follow modes) cannot
+ * be told apart. The rest of the key is every input that changes the output
+ * or its framing.
+ */
+function buildCacheKey(
+  props: Sha256AssetHashOptions,
+  hashType: AssetHashType,
+  sourceHash?: string,
+): string | undefined {
+  const bundler = props.bundler;
+  if (!props.scope || bundler?.bundlerKey === undefined) {
+    return undefined;
+  }
+  return crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify([
+        bundler.bundlerKey,
+        bundler.outputFileName ?? null,
+        path.resolve(props.sourcePath),
+        props.exclude ?? [],
+        props.extraHash ?? null,
+        props.archive ?? false,
+        props.follow ?? null,
+        hashType,
+        sourceHash ?? null,
+      ]),
+    )
+    .digest("hex");
+}
+
+/**
+ * Wraps a user-supplied bundler to reuse an identical earlier build in the
+ * same App (see `buildCachesByRoot`) and, for `OUTPUT` hashing, to capture
+ * the fingerprint of the produced tree (#166's framing; cdktn's own
+ * `assetHash` differs) for the caller to read back once `bundle()` has run.
+ */
+class CachingBundler implements IAssetBundler {
   public readonly bundlerKey?: string;
   public readonly outputFileName?: string;
   private hash?: string;
 
   constructor(
     private readonly inner: IAssetBundler,
-    private readonly fingerprintOptions: {
+    private readonly cache?: {
+      readonly builds: Map<string, CachedBuild>;
+      readonly key: string;
+    },
+    private readonly capture?: {
       readonly archive: boolean;
       readonly extraHash?: string;
     },
@@ -75,24 +135,83 @@ class CapturingOutputBundler implements IAssetBundler {
   }
 
   public bundle(options: BundleOptions): BundleResult {
+    const cached = this.cache?.builds.get(this.cache.key);
+    if (cached) {
+      this.hash = cached.digest;
+      // cdktn expects the artifact in the asset's own outputDir.
+      const dest =
+        cached.outputType === BundleOutputType.FILE
+          ? path.join(options.outputDir, path.basename(cached.storedPath))
+          : options.outputDir;
+      copyVerbatim(cached.storedPath, dest);
+      return cached.outputType === BundleOutputType.FILE
+        ? BundleResult.file(dest)
+        : BundleResult.directory(dest);
+    }
+
     const result = this.inner.bundle(options);
     if (result.isDeclined) {
       return result;
     }
 
     const produced = result.path!;
-    // Same framing as #166's AssetStaging OUTPUT hash: the produced tree,
-    // archive framing when it ships zipped, extraHash folded in.
-    const digest = FileSystem.fingerprint(produced, {
-      archive:
-        this.fingerprintOptions.archive &&
-        result.outputType !== BundleOutputType.FILE,
-      extraHash: this.fingerprintOptions.extraHash,
-    });
+    if (this.capture) {
+      // Same framing as #166's AssetStaging OUTPUT hash: the produced tree,
+      // archive framing when it ships zipped, extraHash folded in.
+      this.hash = FileSystem.fingerprint(produced, {
+        archive:
+          this.capture.archive && result.outputType !== BundleOutputType.FILE,
+        extraHash: this.capture.extraHash,
+      });
+    }
 
-    this.hash = digest;
+    if (this.cache) {
+      // cdktn removes the asset's outputDir once staged, so keep a copy.
+      const store = scratchDir("tcons-build-cache-");
+      const storedPath =
+        result.outputType === BundleOutputType.FILE
+          ? path.join(store, path.basename(produced))
+          : store;
+      copyVerbatim(produced, storedPath);
+      this.cache.builds.set(this.cache.key, {
+        storedPath,
+        outputType: result.outputType!,
+        digest: this.hash,
+      });
+    }
     return result;
   }
+}
+
+/**
+ * Copy a build as it is, links included, so a reused build stages the bytes
+ * the bundler produced.
+ */
+function copyVerbatim(from: string, to: string): void {
+  fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+}
+
+/**
+ * Wrap `props.bundler` for reuse within the App, when it can be cached.
+ */
+function cachingBundler(
+  props: Sha256AssetHashOptions,
+  hashType: AssetHashType,
+  sourceHash?: string,
+  capture?: { readonly archive: boolean; readonly extraHash?: string },
+): CachingBundler {
+  const key = buildCacheKey(props, hashType, sourceHash);
+  let cache: { builds: Map<string, CachedBuild>; key: string } | undefined;
+  if (key !== undefined) {
+    const root = props.scope!.node.root;
+    let builds = buildCachesByRoot.get(root);
+    if (!builds) {
+      builds = new Map();
+      buildCachesByRoot.set(root, builds);
+    }
+    cache = { builds, key };
+  }
+  return new CachingBundler(props.bundler!, cache, capture);
 }
 
 /**
@@ -120,6 +239,13 @@ export interface Sha256AssetHashOptions {
    * @default SymlinkFollowMode.EXTERNAL
    */
   readonly follow?: SymlinkFollowMode;
+  /**
+   * The construct the asset belongs to. Its App scopes the build cache: a
+   * bundler with a `bundlerKey` builds identical inputs once per App.
+   *
+   * @default - every asset runs its bundler
+   */
+  readonly scope?: IConstruct;
 }
 
 /**
@@ -170,7 +296,7 @@ export function resolveSha256AssetHash(
     (props.assetHash ? AssetHashType.CUSTOM : AssetHashType.SOURCE);
 
   if (hashType === AssetHashType.OUTPUT && props.bundler) {
-    const capturing = new CapturingOutputBundler(props.bundler, {
+    const capturing = cachingBundler(props, AssetHashType.OUTPUT, undefined, {
       archive: props.archive ?? false,
       extraHash: props.extraHash,
     });
@@ -219,7 +345,10 @@ export function resolveSha256AssetHash(
       ? md5Fold(sourceHash, props.bundler.bundlerKey)
       : sourceHash,
     assetHashType: AssetHashType.CUSTOM,
-    bundler: props.bundler,
+    // The deferred build is keyed on the source hash taken above.
+    bundler: props.bundler
+      ? cachingBundler(props, AssetHashType.SOURCE, sourceHash)
+      : undefined,
     finalize: () => {},
   };
 }
