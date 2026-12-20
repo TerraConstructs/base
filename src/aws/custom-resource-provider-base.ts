@@ -12,11 +12,15 @@ import { dependable } from "cdktn";
 import { Construct } from "constructs";
 import { AwsStack } from "./aws-stack";
 import { CustomResourceProviderOptions } from "./custom-resource-provider-shared";
-import { AssetStaging } from "../asset-staging";
+import {
+  AssetType,
+  TerraformAsset,
+  resolveSha256AssetHash,
+} from "../asset-staging";
 import { FileAssetPackaging } from "../assets";
 import { Duration } from "../duration";
 import { ValidationError } from "../errors";
-import { FileSystem } from "../fs";
+import { scratchDir } from "../private/scratch-dir";
 import { Size } from "../size";
 
 const ENTRYPOINT_FILENAME = "__entrypoint__";
@@ -303,7 +307,7 @@ export abstract class CustomResourceProviderBase extends Construct {
     codeHash: string;
   } {
     let codeHandler = "index.handler";
-    const stagingDirectory = FileSystem.mkdtemp("cdk-custom-resource");
+    const stagingDirectory = scratchDir("cdk-custom-resource");
     fs.cpSync(props.codeDirectory, stagingDirectory, {
       recursive: true,
       filter: (src) => !src.endsWith(".ts"),
@@ -317,26 +321,29 @@ export abstract class CustomResourceProviderBase extends Construct {
       codeHandler = `${ENTRYPOINT_FILENAME}.handler`;
     }
 
-    // AssetStaging copies the source into the stack's staging directory
-    // synchronously, so the temporary directory can be removed right after.
     // TERRACONSTRUCTS DEVIATION: upstream uses `stack.synthesizer.addFileAsset`
     // and `AssetStaging` with a `tryGetContext`-driven inline-code option; here
-    // the zip is staged and registered through `stack.addFileAsset` with
-    // `deployTime: true`.
-    const staging = new AssetStaging(this, "Staging", {
+    // the zip is staged through cdktn's `TerraformAsset` and registered via
+    // `stack.addFileAsset` with `deployTime: true`. `TerraformAsset` copies
+    // the source at synth time (not in its constructor), so the temporary
+    // directory must outlive this call: it is removed at process exit.
+    const resolved = resolveSha256AssetHash({
       sourcePath: stagingDirectory,
+      archive: true,
+    });
+    const staging = new TerraformAsset(this, "Staging", {
+      path: stagingDirectory,
+      type: AssetType.ARCHIVE,
+      assetHash: resolved.assetHash,
+      assetHashType: resolved.assetHashType,
     });
 
-    const assetFileName = staging.relativeStagedPath(stack);
-
     const asset = stack.addFileAsset({
-      fileName: assetFileName,
+      fileName: staging.path,
       sourceHash: staging.assetHash,
       packaging: FileAssetPackaging.ZIP_DIRECTORY,
       deployTime: true,
     });
-
-    fs.rmSync(stagingDirectory, { recursive: true, force: true });
 
     return {
       code: {
