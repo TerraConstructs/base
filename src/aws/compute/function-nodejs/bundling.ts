@@ -1,5 +1,6 @@
 // https://github.com/aws/aws-cdk/blob/v2.186.0/packages/aws-cdk-lib/aws-lambda-nodejs/lib/bundling.ts
 
+import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { BUNDLING_INPUT_DIR, BUNDLING_OUTPUT_DIR } from "@cdktn/bundler-docker";
@@ -26,6 +27,19 @@ import type {
   IAssetBundler,
   BundleOptions,
 } from "../../../bundling";
+
+function readPackageManagerField(dir: string): string | undefined {
+  try {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(dir, "package.json"), "utf8"),
+    );
+    return typeof pkg.packageManager === "string"
+      ? pkg.packageManager
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const ESBUILD_MAJOR_VERSION = "0";
 const ESBUILD_DEFAULT_VERSION = "0.21";
@@ -443,6 +457,12 @@ export class Bundling implements IAssetBundler {
         this.relativeDepsLockFilePath ?? this.packageManager.lockFile,
       );
 
+      // The output dir lives outside the project, so the installer cannot find
+      // the project's `packageManager`; forward it from the lockfile's workspace root.
+      const packageManager = readPackageManagerField(
+        path.dirname(path.resolve(this.props.depsLockFilePath)),
+      );
+
       const isPnpm = this.packageManager.lockFile === LockFile.PNPM;
       const isBun =
         this.packageManager.lockFile === LockFile.BUN ||
@@ -458,6 +478,7 @@ export class Bundling implements IAssetBundler {
           : "", // Ensure node_modules directory is installed locally by creating local 'pnpm-workspace.yaml' file
         osCommand.writeJson(pathJoin(options.outputDir, "package.json"), {
           dependencies,
+          ...(packageManager ? { packageManager } : {}),
         }),
         osCommand.copy(
           lockFilePath,
@@ -471,6 +492,16 @@ export class Bundling implements IAssetBundler {
               true,
             )
           : "", // Remove '.modules.yaml' file which changes on each deployment
+        isPnpm
+          ? osCommand.remove(
+              pathJoin(
+                options.outputDir,
+                "node_modules",
+                ".pnpm-workspace-state-v1.json",
+              ),
+              true,
+            )
+          : "", // pnpm >=10 state file embeds a timestamp and the output path
         isBun
           ? osCommand.removeDir(
               pathJoin(options.outputDir, "node_modules", ".cache"),

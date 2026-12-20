@@ -696,6 +696,63 @@ test("Detects pnpm-lock.yaml", () => {
   });
 });
 
+describe("nested install package manager", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "nodemodules-pm-"));
+    fs.writeFileSync(path.join(dir, "pnpm-lock.yaml"), "");
+    fs.writeFileSync(path.join(dir, "index.ts"), "");
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  function bundleCommand(): string {
+    Bundling.bundle(stack, {
+      entry: path.join(dir, "index.ts"),
+      projectRoot: dir,
+      depsLockFilePath: path.join(dir, "pnpm-lock.yaml"),
+      runtime: STANDARD_RUNTIME,
+      architecture: Architecture.X86_64,
+      nodeModules: ["delay"],
+      forceDockerBundling: true,
+    });
+    const options = (Code.fromAsset as jest.Mock).mock.calls.pop()[1];
+    return options.bundler.command[2];
+  }
+
+  test("forwards the lockfile directory's packageManager to the generated package.json", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        packageManager: "pnpm@9.15.4",
+        dependencies: { delay: "^5.0.0" },
+      }),
+    );
+    expect(bundleCommand()).toContain(
+      `echo '{"dependencies":{"delay":"^5.0.0"},"packageManager":"pnpm@9.15.4"}' > "/asset-output/package.json"`,
+    );
+  });
+
+  test("omits packageManager when the project does not declare one", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ dependencies: { delay: "^5.0.0" } }),
+    );
+    expect(bundleCommand()).toContain(
+      `echo '{"dependencies":{"delay":"^5.0.0"}}' > "/asset-output/package.json"`,
+    );
+  });
+
+  test("removes the pnpm state file that is not reproducible", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ dependencies: { delay: "^5.0.0" } }),
+    );
+    expect(bundleCommand()).toContain(
+      'rm -f "/asset-output/node_modules/.pnpm-workspace-state-v1.json"',
+    );
+  });
+});
+
 test("Detects bun.lockb", () => {
   const bunLock = path.join(__dirname, "..", "bun.lockb");
   Bundling.bundle(stack, {
@@ -912,6 +969,9 @@ test("esbuild bundling with projectRoot", () => {
 test("esbuild bundling with projectRoot and externals and dependencies", () => {
   const repoRoot = path.join(__dirname, "..", "..", "..", "..");
   const packageLock = path.join(repoRoot, "pnpm-lock.yaml");
+  const repoPackageManager = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"),
+  ).packageManager;
   Bundling.bundle(stack, {
     entry: __filename,
     projectRoot: repoRoot,
@@ -933,11 +993,12 @@ test("esbuild bundling with projectRoot and externals and dependencies", () => {
         [
           `esbuild --bundle "/asset-input/test/aws/compute/function-nodejs/bundling.test.ts" --target=${STANDARD_TARGET} --platform=node --outfile="/asset-output/index.js" --external:abc --external:delay`,
           `echo '' > "/asset-output/pnpm-workspace.yaml"`,
-          `echo '{"dependencies":{"delay":"^${delayVersion}"}}' > "/asset-output/package.json"`,
+          `echo '{"dependencies":{"delay":"^${delayVersion}"},"packageManager":"${repoPackageManager}"}' > "/asset-output/package.json"`,
           'cp "/asset-input/pnpm-lock.yaml" "/asset-output/pnpm-lock.yaml"',
           'cd "/asset-output"',
           "pnpm install --config.node-linker=hoisted --config.package-import-method=clone-or-copy --no-prefer-frozen-lockfile",
           'rm -f "/asset-output/node_modules/.modules.yaml"',
+          'rm -f "/asset-output/node_modules/.pnpm-workspace-state-v1.json"',
         ].join(" && "),
       ],
     }),
