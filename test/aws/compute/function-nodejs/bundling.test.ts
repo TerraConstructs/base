@@ -755,6 +755,19 @@ describe("nested install package manager", () => {
     );
   });
 
+  test("does not forward a packageManager naming a different tool than the lockfile", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        packageManager: "yarn@4.5.0",
+        dependencies: { delay: "^5.0.0" },
+      }),
+    );
+    expect(bundleCommand()).toContain(
+      `echo '{"dependencies":{"delay":"^5.0.0"}}' > "/asset-output/package.json" && cp`,
+    );
+  });
+
   test("removes the pnpm state file that is not reproducible", () => {
     fs.writeFileSync(
       path.join(dir, "package.json"),

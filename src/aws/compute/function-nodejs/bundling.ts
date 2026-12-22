@@ -459,9 +459,14 @@ export class Bundling implements IAssetBundler {
 
       // The output dir lives outside the project, so the installer cannot find
       // the project's `packageManager`; forward it from the lockfile's workspace root.
-      const packageManager = readPackageManagerField(
+      const declared = readPackageManagerField(
         path.dirname(path.resolve(this.props.depsLockFilePath)),
       );
+      // Corepack refuses to run one tool under another tool's `packageManager`.
+      const packageManager =
+        declared?.split("@")[0] === this.packageManager.installCommand[0]
+          ? declared
+          : undefined;
 
       const isPnpm = this.packageManager.lockFile === LockFile.PNPM;
       const isBun =
