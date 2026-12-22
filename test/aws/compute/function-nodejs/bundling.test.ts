@@ -732,6 +732,19 @@ describe("nested install package manager", () => {
     );
   });
 
+  test("rewrites package.json without packageManager after the install", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        packageManager: "pnpm@9.15.4",
+        dependencies: { delay: "^5.0.0" },
+      }),
+    );
+    const cmd = bundleCommand();
+    const rewrite = `echo '{"dependencies":{"delay":"^5.0.0"}}' > "/asset-output/package.json"`;
+    expect(cmd.indexOf(rewrite)).toBeGreaterThan(cmd.indexOf("pnpm install"));
+  });
+
   test("omits packageManager when the project does not declare one", () => {
     fs.writeFileSync(
       path.join(dir, "package.json"),
@@ -997,6 +1010,7 @@ test("esbuild bundling with projectRoot and externals and dependencies", () => {
           'cp "/asset-input/pnpm-lock.yaml" "/asset-output/pnpm-lock.yaml"',
           'cd "/asset-output"',
           "pnpm install --config.node-linker=hoisted --config.package-import-method=clone-or-copy --no-prefer-frozen-lockfile",
+          `echo '{"dependencies":{"delay":"^${delayVersion}"}}' > "/asset-output/package.json"`,
           'rm -f "/asset-output/node_modules/.modules.yaml"',
           'rm -f "/asset-output/node_modules/.pnpm-workspace-state-v1.json"',
         ].join(" && "),

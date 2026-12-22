@@ -486,6 +486,11 @@ export class Bundling implements IAssetBundler {
         ),
         osCommand.changeDirectory(options.outputDir),
         this.packageManager.installCommand.join(" "),
+        packageManager
+          ? osCommand.writeJson(pathJoin(options.outputDir, "package.json"), {
+              dependencies,
+            })
+          : "", // Drop 'packageManager' again so the shipped package.json (and asset hash) match 0.3.0
         isPnpm
           ? osCommand.remove(
               pathJoin(options.outputDir, "node_modules", ".modules.yaml"),
