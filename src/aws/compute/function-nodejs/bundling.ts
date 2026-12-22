@@ -490,7 +490,7 @@ export class Bundling implements IAssetBundler {
           ? osCommand.writeJson(pathJoin(options.outputDir, "package.json"), {
               dependencies,
             })
-          : "", // Drop 'packageManager' again so the shipped package.json (and asset hash) match 0.3.0
+          : "", // Keep 'packageManager' out of the shipped package.json and asset hash
         isPnpm
           ? osCommand.remove(
               pathJoin(options.outputDir, "node_modules", ".modules.yaml"),
@@ -506,7 +506,7 @@ export class Bundling implements IAssetBundler {
               ),
               true,
             )
-          : "", // pnpm >=10 state file embeds a timestamp and the output path
+          : "", // Embeds a timestamp and the output path, so it is not reproducible
         isBun
           ? osCommand.removeDir(
               pathJoin(options.outputDir, "node_modules", ".cache"),
