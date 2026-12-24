@@ -54,6 +54,7 @@ junit.xml
 !/.github/workflows/integ-aws-emulator.yml
 .env
 tcons-staging/
+/llms.txt
 !/.nvmrc
 !/.npmrc
 !/.projenrc.ts
