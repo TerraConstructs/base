@@ -15,56 +15,79 @@ Rules that prevent most errors:
 6. `PolicyStatement` takes `condition: [{ test, variable, values }]`, not `conditions: { ... }`.
 
 ## Imports and namespaces
-<!-- src: src/index.ts, src/aws/index.ts, src/aws/*/index.ts, src/aws/compute/index-alpha.ts -->
 
-There is one entry point and no module per service. AWS constructs are in namespaces under `aws`.
+There is one entry point and there are no subpath imports such as `terraconstructs/aws-lambda`. AWS
+constructs are in namespaces under `aws`.
 
 ```ts
 import { App, S3Backend, TerraformOutput } from "cdktn";
 import { Construct } from "constructs";
 import { aws, Duration, Size } from "terraconstructs";
-import compute = aws.compute; // optional alias; carries types and values
+import compute = aws.compute; // optional short name; carries types and values
 ```
 
-`compute` is a catch-all. If a service is not obviously storage, messaging, DNS/CDN, IAM, KMS or
-monitoring, look there first.
+A class has two names. The **category** namespace (`aws.compute`, `aws.storage`, ...) is the canonical one:
+typings and docs use it. The **service** namespace is an alias for TypeScript and
+JavaScript, named after the aws-cdk-lib module. Both give the same class, so you can mix them:
 
-| aws-cdk-lib module | terraconstructs namespace |
-| --- | --- |
-| core: `Stack`, `Tags`, `Arn`, `CustomResource` | `aws.AwsStack`, `aws.Tags`, `aws.Arn`, `aws.CustomResource` |
-| core: `Duration`, `Size`, `Fn` | top level of `terraconstructs` |
-| `aws-lambda`, `aws-lambda-nodejs` | `aws.compute` (`LambdaFunction`, `NodejsFunction`) |
-| `aws-lambda-event-sources`, `aws-lambda-destinations` | `aws.compute.sources`, `aws.compute.destinations` |
-| `aws-apigateway` (REST) | `aws.compute` (`RestApi`, `LambdaRestApi`, `SpecRestApi`) |
-| `aws-ec2` | `aws.compute` (`Vpc`, `SecurityGroup`, `Instance`) |
-| `@aws-cdk/aws-ec2-alpha` (`VpcV2`) | `aws.compute.alpha` |
-| `aws-elasticloadbalancingv2`, its targets | `aws.compute`, `aws.compute.lbtargets` |
-| `aws-autoscaling`, `aws-applicationautoscaling` | `aws.compute.autoscaling`, `aws.compute` |
-| `aws-ecs`, `aws-batch` | `aws.compute.ecs`, `aws.compute.batch` |
-| `aws-stepfunctions`, `aws-stepfunctions-tasks` | `aws.compute`, `aws.compute.tasks` |
-| `aws-s3`, `aws-dynamodb`, `aws-ecr`, `aws-ssm` parameters | `aws.storage` |
-| `aws-s3-assets`, `aws-ecr-assets`, `aws-s3-notifications` | `aws.storage.assets` (both), `aws.storage.targets` |
-| `aws-sqs`, `aws-sns`, `aws-events`, `aws-kinesis` | `aws.notify` |
-| `aws-sns-subscriptions`, `aws-events-targets` | `aws.notify.subscriptions`, `aws.notify.targets` |
-| `aws-cloudwatch`, `aws-logs` | `aws.cloudwatch` |
-| `aws-cloudwatch-actions`, `aws-logs-destinations` | `aws.cloudwatch.actions`, `aws.cloudwatch.destinations` |
-| `aws-iam` | `aws.iam` |
-| `aws-kms`, `aws-secretsmanager` | `aws.encryption` |
-| `aws-cloudfront`, `aws-cloudfront-origins`, `aws-route53`, `aws-certificatemanager` | `aws.edge` |
-| `aws-servicediscovery` | `aws.edge.cloudmap` |
+```ts
+aws.apigateway.RestApi === aws.compute.RestApi; // true
+```
+
+An alias changes the namespace, not the class name: it is `aws.lambda.LambdaFunction`, not
+`aws.lambda.Function`.
+
+The alias is the module name without `aws-`, with `_` for `-`. `aws.iam` and `aws.cloudwatch` are category
+namespaces that already have the service name.
+
+| aws-cdk-lib module | category namespace (canonical) | service alias |
+| --- | --- | --- |
+| core: `Stack`, `Tags`, `Arn`, `CustomResource` | `aws.AwsStack`, `aws.Tags`, `aws.Arn`, `aws.CustomResource` | none |
+| core: `Duration`, `Size`, `Fn` | top level of `terraconstructs` | none |
+| `aws-lambda`, `aws-lambda-nodejs` | `aws.compute` | `aws.lambda`, `aws.lambda_nodejs` |
+| `aws-lambda-event-sources` | `aws.compute.sources` | `aws.lambda_event_sources` |
+| `aws-lambda-destinations` | `aws.compute.destinations` | `aws.lambda_destinations` |
+| `aws-apigateway` (REST) | `aws.compute` | `aws.apigateway` |
+| `aws-ec2` | `aws.compute` | `aws.ec2` |
+| `@aws-cdk/aws-ec2-alpha` (`VpcV2`) | `aws.compute.alpha` | `aws.ec2_alpha` |
+| `aws-elasticloadbalancing`, `aws-elasticloadbalancingv2` | `aws.compute` | `aws.elasticloadbalancing`, `aws.elasticloadbalancingv2` |
+| `aws-elasticloadbalancingv2-targets` | `aws.compute.lbtargets` | `aws.elasticloadbalancingv2_targets` |
+| `aws-autoscaling` | `aws.compute.autoscaling` | `aws.autoscaling` |
+| `aws-autoscaling-common` | `aws.compute.autoscalingcommon` | `aws.autoscaling_common` |
+| `aws-applicationautoscaling` | `aws.compute` | `aws.applicationautoscaling` |
+| `aws-ecs`, `aws-batch` | `aws.compute.ecs`, `aws.compute.batch` | `aws.ecs`, `aws.batch` |
+| `aws-stepfunctions` | `aws.compute` | `aws.stepfunctions` |
+| `aws-stepfunctions-tasks` | `aws.compute.tasks` | `aws.stepfunctions_tasks` |
+| `aws-s3`, `aws-dynamodb` | `aws.storage` | `aws.s3`, `aws.dynamodb` |
+| `aws-ecr`, `aws-ssm` parameters | `aws.storage` | `aws.ecr`, `aws.ssm` |
+| `aws-s3-assets`, `aws-ecr-assets` | `aws.storage.assets` | `aws.s3_assets`, `aws.ecr_assets` |
+| `aws-s3-notifications` | `aws.storage.targets` | `aws.s3_notifications` |
+| `aws-sqs`, `aws-sns` | `aws.notify` | `aws.sqs`, `aws.sns` |
+| `aws-events`, `aws-kinesis` | `aws.notify` | `aws.events`, `aws.kinesis` |
+| `aws-codestarnotifications` | `aws.notify` | `aws.codestarnotifications` |
+| `aws-sns-subscriptions` | `aws.notify.subscriptions` | `aws.sns_subscriptions` |
+| `aws-events-targets` | `aws.notify.targets` | `aws.events_targets` |
+| `aws-cloudwatch` | `aws.cloudwatch` | same |
+| `aws-logs` | `aws.cloudwatch` | `aws.logs` |
+| `aws-cloudwatch-actions` | `aws.cloudwatch.actions` | `aws.cloudwatch_actions` |
+| `aws-logs-destinations` | `aws.cloudwatch.destinations` | `aws.logs_destinations` |
+| `aws-iam` | `aws.iam` | same |
+| `aws-kms`, `aws-secretsmanager` | `aws.encryption` | `aws.kms`, `aws.secretsmanager` |
+| `aws-cloudfront`, `aws-cloudfront-origins` | `aws.edge` (`OriginAccessIdentity`: `aws.storage`) | `aws.cloudfront` |
+| `aws-route53`, `aws-certificatemanager` | `aws.edge` | `aws.route53`, `aws.certificatemanager` |
+| `aws-servicediscovery` | `aws.edge.cloudmap` | `aws.servicediscovery` |
 
 Renames and name traps:
 
 - `lambda.Function` is `aws.compute.LambdaFunction`. `aws.edge.Function` is a CloudFront Function.
 - `route53.HostedZone` is `aws.edge.DnsZone`. `acm.Certificate` is `aws.edge.PublicCertificate`.
-- `logs.RetentionDays` is `aws.RetentionDays`, not in `aws.cloudwatch`.
+- `logs.RetentionDays` is `aws.RetentionDays`, not in `aws.cloudwatch` or `aws.logs`.
 - `aws.compute.Resource` is an API Gateway resource. `aws.compute.Alias` is a Lambda alias.
   `aws.encryption.Alias` is a KMS alias.
 - `aws.notify.Schedule` is for EventBridge rules. `aws.compute.Schedule` is for application auto scaling.
 - `aws.network` is a legacy namespace. Use `aws.compute.Vpc` for new code.
 
 ## App and stack setup
-<!-- src: src/stack-base.ts, src/aws/aws-stack.ts, src/aws/log-retention.ts, src/construct-base.ts, integ/aws/compute/apps/apigw.lambda.ts, node_modules/cdktn/lib/app.d.ts, node_modules/cdktn/lib/terraform-stack.js -->
 
 ```ts
 class ApiStack extends aws.AwsStack {
@@ -114,7 +137,6 @@ with its assets beside it. There is no CloudFormation template.
 
 **Commands.** The `cdktn` command comes from the `cdktn-cli` npm package and reads `cdktf.json`, which
 replaces `cdk.json`. The names `cdktf.json` and `cdktf.out` are correct.
-<!-- src: cdktn-cli 0.25.3, bundle/templates/typescript/help and cdktf.json (outside this repo) -->
 
 | AWS CDK | here |
 | --- | --- |
@@ -131,7 +153,6 @@ You can also run `terraform init`, `plan` and `apply` in the stack output direct
 ## Names, logical ids and deletion
 
 ### Physical names
-<!-- src: src/private/unique-resource-name.ts, src/aws/storage/bucket.ts, src/aws/storage/table.ts, src/aws/notify/queue.ts, src/aws/notify/topic.ts, src/aws/notify/event-bus.ts, src/aws/compute/function.ts, src/aws/compute/restapi.ts, src/aws/iam/role.ts, src/aws/encryption/secret.ts, src/aws/storage/ecr-repository.ts -->
 
 terraconstructs generates most names at synth, from the construct path. Some services add a random suffix.
 
@@ -156,7 +177,6 @@ cfnQueue.resetNamePrefix();
 ```
 
 ### Terraform logical ids
-<!-- src: node_modules/cdktn/lib/terraform-element.js, node_modules/cdktn/lib/private/unique.js, node_modules/cdktn/lib/terraform-stack.d.ts, node_modules/cdktn/lib/terraform-resource.d.ts -->
 
 The logical id is the construct path below the stack joined with `_`, plus a hash: `Jobs` gives
 `aws_sqs_queue.Jobs_<hash>`. As in AWS CDK, a changed construct id or parent replaces the resource.
@@ -167,7 +187,6 @@ call `moveFromId("aws_sqs_queue.OldId")` on the underlying resource. To adopt an
 `importFrom(id)` on it.
 
 ### RemovalPolicy
-<!-- src: src/construct-base.ts, src/aws/storage/bucket.ts, src/aws/storage/table.ts, src/aws/encryption/secret.ts, src/aws/encryption/key.ts, src/aws/cloudwatch/log-group.ts, src/aws/storage/ecr-repository.ts, src/aws/iam/role.ts; checked by synth -->
 
 There is no `RemovalPolicy`, `removalPolicy` or `applyRemovalPolicy()`. Nothing is retained by default,
 buckets and tables included. To protect a resource, set `lifecycle` on the underlying resource:
@@ -193,7 +212,6 @@ const bucket = new aws.storage.Bucket(stack, "Data", { versioned: true });
 | Keep a log group on destroy | `skipDestroy: true` on `LogGroup` |
 
 ### Tokens, outputs, tags
-<!-- src: src/terra-func.ts, src/stack-base.ts, src/construct-base.ts, src/aws/aws-tags.ts, node_modules/cdktn/lib/tokens/lazy.d.ts -->
 
 | AWS CDK | here |
 | --- | --- |
@@ -211,7 +229,6 @@ object of attributes (name, ARN, ...). Some do not, `Vpc` and `Instance` among t
 `grid:EnvironmentName` and `grid:UUID`.
 
 ### Cross-stack references
-<!-- src: node_modules/cdktn/lib/app.js, node_modules/cdktn/lib/terraform-stack.js, src/terra-func.ts, src/aws/compute/vpc.ts; checked by synth -->
 
 Pass a construct or attribute from one stack to another in the same app, as in AWS CDK. Synth adds an
 output to the producer, a `terraform_remote_state` data source to the consumer and a stack dependency.
@@ -224,7 +241,6 @@ The consumer reads the producer's backend, so both must reach that state. Circul
   such as `vpc.vpcCidrBlock` are tokens at synth.
 
 ## Assets
-<!-- src: src/aws/aws-asset-manager.ts, src/asset-staging.ts, src/aws/storage/assets/s3.ts, src/aws/compute/code.ts, src/aws/compute/function-nodejs/function.ts, src/aws/compute/function-nodejs/bundling.ts, src/aws/storage/bucket-source.ts; checked by synth -->
 
 There is no bootstrap stack. The first file asset in a stack creates an S3 bucket in that same stack, and
 each asset becomes an `aws_s3_object` whose key is the content hash. Docker image assets create an ECR
@@ -258,7 +274,6 @@ new aws.AwsStack(app, "worker-dev", {
 ```
 
 ## IAM and grants
-<!-- src: src/aws/iam/grant.ts, src/aws/iam/policy-statement.ts, src/aws/iam/policy-statement-props.generated.ts, src/aws/iam/policy-document.ts, src/aws/iam/managed-policy.ts, src/aws/iam/role.ts, src/aws/iam/policy.ts -->
 
 These work as in AWS CDK: `table.grantReadWriteData(fn)`, `bucket.grantRead(fn)`,
 `queue.grantSendMessages(fn)`, `topic.grantPublish(fn)`, `key.grantDecrypt(fn)`, `fn.grantInvoke(x)`,
@@ -295,7 +310,6 @@ Policies render as `aws_iam_policy_document` data sources, so tests see Terrafor
 `condition`), not JSON policy keys (`Action`, `Condition`).
 
 ## Escape hatches
-<!-- src: node_modules/cdktn/lib/terraform-element.js, node_modules/cdktn/lib/terraform-resource.d.ts, src/construct-base.ts; checked by synth -->
 
 `node.defaultChild` is the main Terraform resource of an L2. It is a class from `@cdktn/provider-aws`,
 where each resource is a camelCase namespace: `aws_dynamodb_table` is `dynamodbTable.DynamodbTable`.
@@ -328,7 +342,6 @@ new TerraformOutput(stack, "UserPoolArn", { value: users.arn });
   on an L2 throws.
 
 ## Known gaps
-<!-- src: exported classes under src/aws; src/aws/compute/function.ts, src/aws/compute/event-sources, src/aws/edge/distribution.ts, src/aws/storage/bucket-notifications.ts, src/aws/encryption/secret-rotation.ts, src/aws/encryption/rotation-schedule.ts, src/aws/notify/targets/index.ts, src/aws/compute/tasks/index.ts -->
 
 No L2 for these modules. Use `@cdktn/provider-aws` resources:
 

@@ -1,5 +1,6 @@
 import * as path from "path";
 import { Assembly, ClassType, isClassType, Type } from "@jsii/spec";
+import type { ServiceAlias } from "./service-aliases";
 import {
   CORE,
   ENTRY_POINTS,
@@ -40,6 +41,7 @@ export interface LlmsTxtOptions {
   readonly skeleton: string;
   /** Returns the contents of a source file, given its package-relative path. */
   readonly readSource: (file: string) => string;
+  readonly aliases: readonly ServiceAlias[];
   readonly data?: LlmsTxtData;
 }
 
@@ -49,6 +51,8 @@ export interface LlmsTxtResult {
   readonly constructCount: number;
   /** Import paths of the classes without a service. */
   readonly unassigned: readonly string[];
+  /** Import paths of the aliases that the service map does not show. */
+  readonly unmappedAliases: readonly string[];
   /** Declaration files the index refers to, relative to the package root. */
   readonly typings: readonly string[];
 }
@@ -87,7 +91,7 @@ export function serviceOf(
 
 /** Renders the index. Reports classes without a service, never throws on them. */
 export function renderLlmsTxt(options: LlmsTxtOptions): LlmsTxtResult {
-  const { assembly, skeleton } = options;
+  const { assembly, skeleton, aliases } = options;
   const data = options.data ?? DEFAULT_DATA;
   const types = new Map<string, Type>();
   for (const asm of [...options.dependencies, assembly]) {
@@ -138,6 +142,12 @@ export function renderLlmsTxt(options: LlmsTxtOptions): LlmsTxtResult {
     skeleton.trim(),
     "```",
     "",
+    ...(aliases.length > 0
+      ? [
+          "Most services also have a namespace named after their aws-cdk-lib module: `aws.apigateway.RestApi` and `aws.compute.RestApi` are the same class. The category name (`aws.compute`) is the canonical one: the typings, the docs and the lists below use it. In the service map, `aws.compute` = `aws.apigateway` (RestApi) means that both namespaces hold RestApi, not that they are equal.",
+          "",
+        ]
+      : []),
     "Namespaces:",
     "",
   ];
@@ -157,21 +167,64 @@ export function renderLlmsTxt(options: LlmsTxtOptions): LlmsTxtResult {
     "A service that is not listed has no L2 constructs here; use the resource classes of `@cdktn/provider-aws` for it.",
     "",
   );
-  const services = unique(entries.map((e) => e.service))
-    .filter((service) => service !== CORE)
-    .sort(compare);
-  for (const service of services) {
+  const mapped = new Set<string>();
+  /** Renders namespace and aliases, and records the aliases as shown. */
+  const place = (ns: string, own: readonly ServiceAlias[], detail: string) => {
+    own.forEach((alias) => mapped.add(alias.importPath));
+    const names = [ns, ...own.map((alias) => alias.importPath)];
+    return `${names.map((n) => `\`${n}\``).join(" = ")} (${detail})`;
+  };
+  const aliasesOf = (e: Entry) =>
+    aliases.filter(
+      (alias) =>
+        alias.namespaces.includes(e.namespace) ||
+        alias.members.includes(e.importPath),
+    );
+
+  const places: Array<{ service: string; text: string }> = [];
+  const services = unique(entries.map((e) => e.service));
+  for (const service of services.filter((s) => s !== CORE)) {
     const own = entries.filter((e) => e.service === service);
-    const parts = unique(own.map((e) => e.namespace)).flatMap((ns) => {
-      const names = constructs
-        .filter((e) => e.service === service && e.namespace === ns)
-        .map((e) => e.type.name);
-      const detail =
-        names.length > 0 ? names.join(", ") : data.namespaceNotes[ns];
+    for (const ns of unique(own.map((e) => e.namespace))) {
+      const inNamespace = own.filter((e) => e.namespace === ns);
+      const listed = inNamespace.filter((e) => constructs.includes(e));
+      const note = data.namespaceNotes[ns];
+      if (listed.length > 0) {
+        // Constructs of one service can be spread over several aliases.
+        const groups = new Map<string, Entry[]>();
+        for (const e of listed) {
+          const key = aliasesOf(e)
+            .map((alias) => alias.importPath)
+            .join();
+          groups.set(key, [...(groups.get(key) ?? []), e]);
+        }
+        for (const group of groups.values()) {
+          const names = group.map((e) => e.type.name).join(", ");
+          places.push({ service, text: place(ns, aliasesOf(group[0]), names) });
+        }
+      } else if (note) {
+        const shown = unique(inNamespace.flatMap(aliasesOf));
+        places.push({ service, text: place(ns, shown, note) });
+      }
       // A stray helper does not make its namespace a place to look for the service.
-      return detail ? [`\`${ns}\` (${detail})`] : [];
-    });
-    lines.push(`- ${service}: ${parts.join("; ")}`);
+    }
+  }
+  // Namespaces without any class have no entry to derive the service from.
+  for (const ns of unique(aliases.flatMap((alias) => alias.namespaces))) {
+    const symbolId = assembly.submodules?.[`${assembly.name}.${ns}`]?.symbolId;
+    const note = data.namespaceNotes[ns];
+    if (symbolId && note && !namespaces.includes(ns)) {
+      const file = `${symbolId.split(":")[0]}.ts`;
+      const service = serviceOf(file, options.readSource(file), data);
+      if (service) {
+        const own = aliases.filter((alias) => alias.namespaces.includes(ns));
+        places.push({ service, text: place(ns, own, note) });
+      }
+    }
+  }
+  for (const service of unique(places.map((p) => p.service)).sort(compare)) {
+    const texts = places.filter((p) => p.service === service);
+    lines.push(`- ${service}: ${texts.map((p) => p.text).join("; ")}`);
   }
 
   lines.push(
@@ -188,7 +241,7 @@ export function renderLlmsTxt(options: LlmsTxtOptions): LlmsTxtResult {
     "",
     "## Constructs",
     "",
-    "Format: `import path` (props interface): summary [typings file, relative to the directory in the heading]. The props interface is in the same namespace unless it is written with a path.",
+    "Format: `import path` (props interface): summary [typings file, relative to the directory in the heading]. The props interface is in the same namespace unless it is written with a path. Do not use entries marked (deprecated) in new code.",
   );
   for (const ns of namespaces) {
     const own = constructs.filter((e) => e.namespace === ns);
@@ -204,14 +257,14 @@ export function renderLlmsTxt(options: LlmsTxtOptions): LlmsTxtResult {
           props && (types.get(props)?.namespace ?? "") === ns;
         const label = sameNamespace ? types.get(props)!.name : propsPath;
         lines.push(
-          `- \`${e.importPath}\`${label ? ` (${label})` : ""}${summaryOf(e.type)} [${path.posix.relative(dir, e.typings)}]`,
+          `- \`${e.importPath}\`${label ? ` (${label})` : ""}${deprecationOf(e.type)}${summaryOf(e.type)} [${path.posix.relative(dir, e.typings)}]`,
         );
       }
     }
     if (others.length > 0) {
       lines.push(
         "",
-        `Other classes (helpers and abstract bases): ${others.map((e) => e.type.name).join(", ")}`,
+        `Other classes (helpers and abstract bases): ${others.map((e) => `${e.type.name}${deprecationOf(e.type)}`).join(", ")}`,
       );
     }
   }
@@ -229,6 +282,9 @@ export function renderLlmsTxt(options: LlmsTxtOptions): LlmsTxtResult {
     content: lines.join("\n"),
     constructCount: constructs.length,
     unassigned,
+    unmappedAliases: aliases
+      .map((alias) => alias.importPath)
+      .filter((importPath) => !mapped.has(importPath)),
     typings: unique(entries.map((e) => e.typings)),
   };
 }
@@ -274,6 +330,10 @@ function typingsDirectory(assembly: Assembly, namespace: string): string {
     throw new Error(`Namespace ${namespace} has no source location`);
   }
   return path.posix.dirname(symbolId.split(":")[0]).replace(/^src/, "lib");
+}
+
+function deprecationOf(type: Type): string {
+  return type.docs?.deprecated === undefined ? "" : " (deprecated)";
 }
 
 function summaryOf(type: Type): string {

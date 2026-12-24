@@ -2,12 +2,20 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { Assembly } from "@jsii/spec";
-import * as ts from "typescript";
+import { Construct } from "constructs";
 import {
+  DEFAULT_DATA,
   LlmsTxtData,
   renderLlmsTxt,
   serviceOf,
 } from "../../projenrc/agent-docs/llms-txt";
+import {
+  readServiceAliases,
+  reExportsOf,
+  ServiceAlias,
+} from "../../projenrc/agent-docs/service-aliases";
+import * as terraconstructs from "../../src";
+import * as serviceAliases from "../../src/aws/service-aliases";
 
 const root = path.resolve(__dirname, "..", "..");
 
@@ -57,6 +65,13 @@ function fixture(): Assembly {
       base: "lib.aws.notify.QueueBase",
       docs: { summary: "A new\n queue." },
     }),
+    classType("aws.notify", "OldQueue", "src/aws/notify/queue.ts", {
+      base: "lib.aws.notify.QueueBase",
+      docs: { summary: "An old queue.", deprecated: "use Queue" },
+    }),
+    classType("aws.notify", "OldHelper", "src/aws/notify/queue.ts", {
+      docs: { deprecated: "use Queue" },
+    }),
     classType("aws.compute", "Runtime", "src/aws/compute/runtime.ts", {
       docs: { summary: `Runtime ${"word ".repeat(60)}` },
     }),
@@ -91,12 +106,17 @@ const constructsAssembly = {
   },
 } as unknown as Assembly;
 
-function render(assembly: Assembly, overrides: Partial<LlmsTxtData> = {}) {
+function render(
+  assembly: Assembly,
+  overrides: Partial<LlmsTxtData> = {},
+  aliases: ServiceAlias[] = [],
+) {
   return renderLlmsTxt({
     assembly,
     dependencies: [constructsAssembly],
     skeleton: "const skeleton = true;\n",
     readSource: (file) => (file.endsWith("queue.ts") ? UPSTREAM_QUEUE : ""),
+    aliases,
     data: { ...data, ...overrides },
   });
 }
@@ -104,7 +124,7 @@ function render(assembly: Assembly, overrides: Partial<LlmsTxtData> = {}) {
 describe("renderLlmsTxt", () => {
   test("lists instantiable constructs with props, summary and typings", () => {
     const result = render(fixture());
-    expect(result.constructCount).toBe(1);
+    expect(result.constructCount).toBe(2);
     expect(result.unassigned).toEqual([]);
     expect(result.typings).toContain("lib/aws/notify/queue.d.ts");
     // The props interface comes from the constructor inherited from QueueBase.
@@ -112,7 +132,7 @@ describe("renderLlmsTxt", () => {
       "- `aws.notify.Queue` (QueueProps): A new queue. [queue.d.ts]",
     );
     expect(result.content).toContain(
-      "Other classes (helpers and abstract bases): QueueBase",
+      "Other classes (helpers and abstract bases): OldHelper (deprecated), QueueBase",
     );
   });
 
@@ -127,8 +147,38 @@ describe("renderLlmsTxt", () => {
       "## More",
     ]);
     expect(content).toContain("```ts\nconst skeleton = true;\n```");
-    expect(content).toContain("- SQS: `aws.notify` (Queue)");
+    expect(content).toContain("- SQS: `aws.notify` (OldQueue, Queue)");
     expect(content).toContain("- Lambda: `aws.compute` (functions)");
+  });
+
+  test("marks deprecated constructs", () => {
+    expect(render(fixture()).content).toContain(
+      "- `aws.notify.OldQueue` (QueueProps) (deprecated): An old queue. [queue.d.ts]",
+    );
+  });
+
+  test("shows aliases in the service map only", () => {
+    const { content, unmappedAliases } = render(fixture(), {}, [
+      { importPath: "aws.sqs", namespaces: [], members: ["aws.notify.Queue"] },
+      { importPath: "aws.lambda", namespaces: ["aws.compute"], members: [] },
+    ]);
+    expect(unmappedAliases).toEqual([]);
+    expect(content).toContain(
+      "- SQS: `aws.notify` (OldQueue); `aws.notify` = `aws.sqs` (Queue)",
+    );
+    expect(content).toContain(
+      "- Lambda: `aws.compute` = `aws.lambda` (functions)",
+    );
+    expect(content).toContain("are the same class");
+    expect(content).not.toContain("- `aws.sqs");
+  });
+
+  test("reports aliases that the service map does not show", () => {
+    const alias = { namespaces: [], members: ["aws.notify.QueueBase"] };
+    expect(
+      render(fixture(), {}, [{ importPath: "aws.extra", ...alias }])
+        .unmappedAliases,
+    ).toEqual(["aws.extra"]);
   });
 
   test("shortens long summaries at a word boundary", () => {
@@ -168,6 +218,48 @@ test("every source file with a public class has an AWS service", () => {
   expect(unassigned).toEqual([]);
 });
 
+describe("service aliases of the library", () => {
+  const aliases = readServiceAliases(root);
+
+  test("are all read from the source files", () => {
+    expect(aliases.map((a) => a.importPath).sort()).toEqual(
+      Object.keys(serviceAliases)
+        .map((name) => `aws.${name}`)
+        .sort(),
+    );
+  });
+
+  test("have members that are identical to the category members", () => {
+    for (const { importPath, namespaces, members } of aliases) {
+      for (const member of members) {
+        const name = member.split(".").pop();
+        expect(valueAt(`${importPath}.${name}`)).toBeDefined();
+        expect(valueAt(`${importPath}.${name}`)).toBe(valueAt(member));
+      }
+      for (const namespace of namespaces) {
+        expect(valueAt(importPath)).toBe(valueAt(namespace));
+      }
+    }
+  });
+
+  test("are all shown in the service map", () => {
+    const { content, unmappedAliases } = renderLlmsTxt({
+      assembly: assemblyFromSource(),
+      dependencies: [constructsAssembly],
+      skeleton: "",
+      readSource: (file) => fs.readFileSync(path.join(root, file), "utf-8"),
+      aliases,
+      data: { ...DEFAULT_DATA, entryPoints: [] },
+    });
+    const map = content.split(/^## /m).find((s) => s.startsWith("AWS service"));
+    // Fix a failure here in projenrc/agent-docs/service-map.ts.
+    expect(unmappedAliases).toEqual([]);
+    for (const { importPath } of aliases) {
+      expect(map).toContain(` = \`${importPath}\` (`);
+    }
+  });
+});
+
 test("the skeleton synthesizes", () => {
   const outdir = fs.mkdtempSync(path.join(os.tmpdir(), "llms-txt-skeleton-"));
   const previous = process.env.CDKTF_OUTDIR;
@@ -201,30 +293,56 @@ test("the skeleton synthesizes", () => {
 function publicSourceFiles(entry: string, seen = new Set<string>()): string[] {
   if (!seen.has(entry)) {
     seen.add(entry);
-    const source = ts.createSourceFile(
-      entry,
-      fs.readFileSync(entry, "utf-8"),
-      ts.ScriptTarget.ES2022,
-    );
-    for (const statement of source.statements) {
-      if (
-        ts.isExportDeclaration(statement) &&
-        statement.moduleSpecifier &&
-        ts.isStringLiteral(statement.moduleSpecifier) &&
-        statement.moduleSpecifier.text.startsWith(".")
-      ) {
-        const base = path.resolve(
-          path.dirname(entry),
-          statement.moduleSpecifier.text,
-        );
-        const file = [`${base}.ts`, path.join(base, "index.ts")].find((f) =>
-          fs.existsSync(f),
-        );
-        if (file) {
-          publicSourceFiles(file, seen);
-        }
-      }
-    }
+    reExportsOf(entry).forEach(({ file }) => publicSourceFiles(file, seen));
   }
   return [...seen];
+}
+
+/** Value of the loaded library at an import path such as `aws.compute.Vpc`. */
+function valueAt(importPath: string): unknown {
+  return importPath
+    .split(".")
+    .reduce<any>((value, name) => value?.[name], terraconstructs);
+}
+
+/**
+ * The namespaces and classes of the library as a jsii assembly. The test must
+ * not read `.jsii`, because jest runs without a prior compile.
+ */
+function assemblyFromSource(): Assembly {
+  const submodules: Record<string, object> = {};
+  const types: Record<string, object> = {};
+  const visit = (file: string, namespace: string) => {
+    const relative = path.relative(root, file).split(path.sep).join("/");
+    const names = fs
+      .readFileSync(file, "utf-8")
+      .matchAll(/^export (abstract )?class (\w+)/gm);
+    for (const [, abstract, name] of names) {
+      const value = valueAt(namespace ? `${namespace}.${name}` : name);
+      const isConstruct =
+        typeof value === "function" && value.prototype instanceof Construct;
+      types[`lib.${namespace}.${name}`] = {
+        ...classType(namespace, name, relative),
+        abstract: abstract !== undefined,
+        base: isConstruct ? "constructs.Construct" : undefined,
+      };
+    }
+    for (const target of reExportsOf(file)) {
+      if (target.names) {
+        continue;
+      }
+      if (target.namespace) {
+        const child = [namespace, target.namespace].filter(Boolean).join(".");
+        const index = path.relative(root, target.file).split(path.sep);
+        submodules[`lib.${child}`] = {
+          symbolId: `${index.join("/").replace(/\.ts$/, "")}:`,
+        };
+        visit(target.file, child);
+      } else {
+        visit(target.file, namespace);
+      }
+    }
+  };
+  visit(path.join(root, "src", "index.ts"), "");
+  return { name: "lib", submodules, types } as unknown as Assembly;
 }

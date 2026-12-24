@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { Assembly, loadAssemblyFromPath } from "@jsii/spec";
 import { LLMS_TXT, renderLlmsTxt } from "./llms-txt";
+import { readServiceAliases } from "./service-aliases";
 
 const root = path.resolve(__dirname, "..", "..");
 
@@ -20,12 +21,18 @@ const result = renderLlmsTxt({
     load(path.join(root, "node_modules", name)),
   ),
   skeleton: fs.readFileSync(path.join(__dirname, "skeleton.ts"), "utf-8"),
+  aliases: readServiceAliases(root),
   readSource: (file) => fs.readFileSync(path.join(root, file), "utf-8"),
 });
 
 if (result.unassigned.length > 0) {
   throw new Error(
     `No AWS service for: ${result.unassigned.join(", ")}. Add the source path to projenrc/agent-docs/service-map.ts`,
+  );
+}
+if (result.unmappedAliases.length > 0) {
+  throw new Error(
+    `Not in the service map: ${result.unmappedAliases.join(", ")}. Add a note for the category namespace to projenrc/agent-docs/service-map.ts`,
   );
 }
 const missing = result.typings.filter(

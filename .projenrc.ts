@@ -274,6 +274,9 @@ project.tasks
     "ts-node --project projenrc/tsconfig.json projenrc/agent-docs/check-tarball.ts",
   );
 // The skeleton is embedded in llms.txt, so it imports the package by name.
+project
+  .tryFindObjectFile("projenrc/tsconfig.json")
+  ?.addOverride("compilerOptions.paths", { terraconstructs: ["../src"] });
 project.eslint?.addOverride({
   files: ["projenrc/agent-docs/skeleton.ts"],
   rules: { "import/no-unresolved": "off" },

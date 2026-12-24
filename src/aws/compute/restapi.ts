@@ -912,7 +912,9 @@ export interface RestApiAttributes {
  * const handler = new aws.compute.LambdaFunction(stack, "Handler", {
  *   runtime: aws.compute.Runtime.NODEJS_LATEST,
  *   handler: "index.handler",
- *   code: aws.compute.Code.fromInline("exports.handler = async () => {};"),
+ *   code: aws.compute.Code.fromInline(
+ *     "exports.handler = async () => ({ statusCode: 200 });",
+ *   ),
  * });
  * const api = new aws.compute.RestApi(stack, "Api");
  * const pets = api.root.addResource("pets");
