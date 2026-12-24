@@ -61,6 +61,36 @@ test("Execute State Machine - Default - Request Response", () => {
   });
 });
 
+test("Execute State Machine - Default - using JSONata", () => {
+  const task = StepFunctionsStartExecution.jsonata(stack, "ChildTask", {
+    stateMachine: child,
+    input: compute.TaskInput.fromObject({
+      foo: "bar",
+    }),
+    name: "myExecutionName",
+  });
+
+  new compute.StateMachine(stack, "ParentStateMachine", {
+    definitionBody: compute.DefinitionBody.fromChainable(task),
+  });
+
+  expect(stack.resolve(task.toStateJson())).toEqual({
+    Type: "Task",
+    QueryLanguage: "JSONata",
+    Resource:
+      "arn:${data.aws_partition.Partitition.partition}:states:::states:startExecution",
+    End: true,
+    Arguments: {
+      Input: {
+        foo: "bar",
+      },
+      Name: "myExecutionName",
+      StateMachineArn:
+        "${aws_sfn_state_machine.ChildStateMachine_9133117F.arn}",
+    },
+  });
+});
+
 test("Execute State Machine - Run Job", () => {
   const task = new StepFunctionsStartExecution(stack, "ChildTask", {
     stateMachine: child,
@@ -327,4 +357,51 @@ test("Execute State Machine - Associate With Parent - Incorrect Input Type", () 
   }).toThrow(
     "Could not enable `associateWithParent` because `input` is taken directly from a JSON path. Use `sfn.TaskInput.fromObject` instead.",
   );
+});
+
+test("Execute State Machine - Associate With Parent - Input Not Provided - JSONata", () => {
+  const task = StepFunctionsStartExecution.jsonata(stack, "ChildTask", {
+    stateMachine: child,
+    associateWithParent: true,
+  });
+
+  new compute.StateMachine(stack, "ParentStateMachine", {
+    definitionBody: compute.DefinitionBody.fromChainable(task),
+  });
+
+  expect(stack.resolve(task.toStateJson())).toMatchObject({
+    QueryLanguage: "JSONata",
+    Arguments: {
+      Input: {
+        AWS_STEP_FUNCTIONS_STARTED_BY_EXECUTION_ID:
+          "{% $states.context.Execution.Id %}",
+      },
+    },
+  });
+});
+
+test("Execute State Machine - Associate With Parent - Input Provided - JSONata", () => {
+  const task = new StepFunctionsStartExecution(stack, "ChildTask", {
+    stateMachine: child,
+    queryLanguage: compute.QueryLanguage.JSONATA,
+    associateWithParent: true,
+    input: compute.TaskInput.fromObject({
+      token: "{% $states.context.Task.Token %}",
+    }),
+  });
+
+  new compute.StateMachine(stack, "ParentStateMachine", {
+    definitionBody: compute.DefinitionBody.fromChainable(task),
+  });
+
+  expect(stack.resolve(task.toStateJson())).toMatchObject({
+    QueryLanguage: "JSONata",
+    Arguments: {
+      Input: {
+        token: "{% $states.context.Task.Token %}",
+        AWS_STEP_FUNCTIONS_STARTED_BY_EXECUTION_ID:
+          "{% $states.context.Execution.Id %}",
+      },
+    },
+  });
 });

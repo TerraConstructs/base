@@ -85,6 +85,52 @@ test("CallAwsService task", () => {
   // });
 });
 
+test("CallAwsService task - using JSONata", () => {
+  // WHEN
+  const task = compute.tasks.CallAwsService.jsonata(stack, "GetObject", {
+    service: "s3",
+    action: "getObject",
+    parameters: {
+      Bucket: "my-bucket",
+      Key: "{% $states.input.key %}",
+    },
+    iamResources: ["*"],
+  });
+
+  new compute.StateMachine(stack, "StateMachine", {
+    definitionBody: compute.DefinitionBody.fromChainable(task),
+  });
+
+  // THEN
+  expect(stack.resolve(task.toStateJson())).toEqual({
+    Type: "Task",
+    QueryLanguage: "JSONata",
+    Resource:
+      "arn:${data.aws_partition.Partitition.partition}:states:::aws-sdk:s3:getObject",
+    End: true,
+    Arguments: {
+      Bucket: "my-bucket",
+      Key: "{% $states.input.key %}",
+    },
+  });
+
+  // Do prepare run to resolve all Terraform resources
+  stack.prepareStack();
+  const synthesized = Testing.synth(stack);
+  expect(synthesized).toHaveDataSourceWithProperties(
+    dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+    {
+      statement: [
+        {
+          actions: ["s3:getObject"],
+          effect: "Allow",
+          resources: ["*"],
+        },
+      ],
+    },
+  );
+});
+
 test("with custom IAM action", () => {
   // WHEN
   const task = new compute.tasks.CallAwsService(stack, "ListBuckets", {

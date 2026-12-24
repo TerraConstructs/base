@@ -8,8 +8,10 @@ import { Size } from "../../../../size";
 import { withResolved } from "../../../../token";
 import { AwsStack } from "../../../aws-stack";
 import * as iam from "../../../iam";
+import { _getActualQueryLanguage } from "../../private/query-language";
 import {
   integrationResourceArn,
+  isJsonPathOrJsonataExpression,
   validatePatternSupported,
 } from "../private/task-utils";
 
@@ -161,6 +163,20 @@ interface BatchSubmitJobOptions {
 }
 
 /**
+ * Properties for BatchSubmitJob using JSONPath
+ */
+export interface BatchSubmitJobJsonPathProps
+  extends compute.TaskStateJsonPathBaseProps,
+    BatchSubmitJobOptions {}
+
+/**
+ * Properties for BatchSubmitJob using JSONata
+ */
+export interface BatchSubmitJobJsonataProps
+  extends compute.TaskStateJsonataBaseProps,
+    BatchSubmitJobOptions {}
+
+/**
  * Properties for BatchSubmitJob
  */
 export interface BatchSubmitJobProps
@@ -173,6 +189,35 @@ export interface BatchSubmitJobProps
  * @see https://docs.aws.amazon.com/step-functions/latest/dg/connect-batch.html
  */
 export class BatchSubmitJob extends compute.TaskStateBase {
+  /**
+   * Task to submits an AWS Batch job from a job definition using JSONPath.
+   *
+   * @see https://docs.aws.amazon.com/step-functions/latest/dg/connect-batch.html
+   */
+  public static jsonPath(
+    scope: Construct,
+    id: string,
+    props: BatchSubmitJobJsonPathProps,
+  ): BatchSubmitJob {
+    return new BatchSubmitJob(scope, id, props);
+  }
+
+  /**
+   * Task to submits an AWS Batch job from a job definition using JSONata.
+   *
+   * @see https://docs.aws.amazon.com/step-functions/latest/dg/connect-batch.html
+   */
+  public static jsonata(
+    scope: Construct,
+    id: string,
+    props: BatchSubmitJobJsonataProps,
+  ): BatchSubmitJob {
+    return new BatchSubmitJob(scope, id, {
+      ...props,
+      queryLanguage: compute.QueryLanguage.JSONATA,
+    });
+  }
+
   private static readonly SUPPORTED_INTEGRATION_PATTERNS: compute.IntegrationPattern[] =
     [
       compute.IntegrationPattern.REQUEST_RESPONSE,
@@ -265,7 +310,12 @@ export class BatchSubmitJob extends compute.TaskStateBase {
   /**
    * @internal
    */
-  protected _renderTask(): any {
+  protected _renderTask(topLevelQueryLanguage?: compute.QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.props.queryLanguage,
+    );
+
     // `!== undefined` (not truthiness) so a 0-second value cannot silently vanish
     // from the rendered Parameters (upstream has the truthiness bug; 0 is rejected
     // by the constructor validation above regardless).
@@ -285,39 +335,43 @@ export class BatchSubmitJob extends compute.TaskStateBase {
         "submitJob",
         this.integrationPattern,
       ),
-      Parameters: compute.FieldUtils.renderObject({
-        JobDefinition: this.props.jobDefinitionArn,
-        JobName: this.props.jobName,
-        JobQueue: this.props.jobQueueArn,
-        Parameters: this.props.payload?.value,
-        ArrayProperties:
-          this.props.arraySize !== undefined
-            ? { Size: this.props.arraySize }
+      ...this._renderParametersOrArguments(
+        {
+          JobDefinition: this.props.jobDefinitionArn,
+          JobName: this.props.jobName,
+          JobQueue: this.props.jobQueueArn,
+          Parameters: this.props.payload?.value,
+          ArrayProperties:
+            this.props.arraySize !== undefined
+              ? { Size: this.props.arraySize }
+              : undefined,
+
+          ContainerOverrides: this.props.containerOverrides
+            ? this.configureContainerOverrides(this.props.containerOverrides)
             : undefined,
 
-        ContainerOverrides: this.props.containerOverrides
-          ? this.configureContainerOverrides(this.props.containerOverrides)
-          : undefined,
-
-        DependsOn: this.props.dependsOn
-          ? this.props.dependsOn.map((jobDependency) => ({
-              JobId: jobDependency.jobId,
-              Type: jobDependency.type,
-            }))
-          : undefined,
-
-        RetryStrategy:
-          this.props.attempts !== undefined
-            ? { Attempts: this.props.attempts }
+          DependsOn: this.props.dependsOn
+            ? this.props.dependsOn.map((jobDependency) => ({
+                JobId: jobDependency.jobId,
+                Type: jobDependency.type,
+              }))
             : undefined,
-        Tags: this.props.tags,
-        Timeout:
-          timeout !== undefined
-            ? { AttemptDurationSeconds: timeout }
-            : undefined,
-      }),
+
+          RetryStrategy:
+            this.props.attempts !== undefined
+              ? { Attempts: this.props.attempts }
+              : undefined,
+          Tags: this.props.tags,
+          Timeout:
+            timeout !== undefined
+              ? { AttemptDurationSeconds: timeout }
+              : undefined,
+        },
+        queryLanguage,
+      ),
       // BatchSubmitJob repurposes timeout/taskTimeout to mean the Batch
-      // AttemptDurationSeconds (rendered above, nested in Parameters.Timeout).
+      // AttemptDurationSeconds (rendered above, nested in Parameters.Timeout or
+      // Arguments.Timeout).
       // renderTaskBase() (invoked before _renderTask() in toStateJson()) already
       // emitted a (spurious) SFN-level TimeoutSeconds/TimeoutSecondsPath from
       // those same props; overriding them back to undefined here strips that,
@@ -333,7 +387,7 @@ export class BatchSubmitJob extends compute.TaskStateBase {
       // Using the alternative permissions as mentioned here:
       // https://docs.aws.amazon.com/batch/latest/userguide/batch-supported-iam-actions-resources.html
       new iam.PolicyStatement({
-        resources: compute.JsonPath.isEncodedJsonPath(this.props.jobQueueArn)
+        resources: isJsonPathOrJsonataExpression(this.props.jobQueueArn)
           ? ["*"]
           : [
               AwsStack.ofAwsConstruct(this).formatArn({
@@ -343,9 +397,6 @@ export class BatchSubmitJob extends compute.TaskStateBase {
               }),
               this.props.jobQueueArn,
             ],
-        // upstream also branches on isValidJsonataExpression(jobQueueArn); base compute
-        // has no JSONata support, so only the JsonPath check applies here.
-        //
         // TERRACONSTRUCTS DEVIATION: SubmitJob calls that carry tags additionally
         // require batch:TagResource (AWS returns AccessDeniedException on the
         // job-definition otherwise - caught by the sfn.batch-submit-job live integ

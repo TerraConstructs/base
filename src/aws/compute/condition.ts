@@ -1,5 +1,7 @@
 // https://github.com/aws/aws-cdk/blob/v2.160.0/packages/aws-cdk-lib/aws-stepfunctions/lib/condition.ts
 
+import { isValidJsonataExpression } from "./private/jsonata";
+
 /**
  * A Condition for use in a Choice state branch
  */
@@ -561,6 +563,20 @@ export abstract class Condition {
   }
 
   /**
+   * JSONata expression condition
+   *
+   * @example
+   * import { aws } from "terraconstructs";
+   *
+   * const isEven = aws.compute.Condition.jsonata(
+   *   "{% $states.input.count % 2 = 0 %}",
+   * );
+   */
+  public static jsonata(condition: string): Condition {
+    return new JsonataCondition(condition);
+  }
+
+  /**
    * Render Amazon States Language JSON for the condition
    */
   public abstract renderCondition(): any;
@@ -683,6 +699,26 @@ class NotCondition extends Condition {
   public renderCondition(): any {
     return {
       Not: this.comparisonOperation.renderCondition(),
+    };
+  }
+}
+
+/**
+ * JSONata for Condition
+ */
+class JsonataCondition extends Condition {
+  constructor(private readonly condition: string) {
+    super();
+    if (!isValidJsonataExpression(condition)) {
+      throw new Error(
+        `JSONata expression must start with '{%' and end with '%}', got '${condition}'`,
+      );
+    }
+  }
+
+  public renderCondition(): any {
+    return {
+      Condition: this.condition,
     };
   }
 }

@@ -2,15 +2,13 @@ import { Construct } from "constructs";
 import * as compute from "../../";
 import { Duration } from "../../../../duration";
 import * as iam from "../../../iam";
+import { _getActualQueryLanguage } from "../../private/query-language";
 import {
   integrationResourceArn,
   validatePatternSupported,
 } from "../private/task-utils";
 
-/**
- * Properties for invoking a Lambda function with LambdaInvoke
- */
-export interface LambdaInvokeProps extends compute.TaskStateBaseProps {
+interface LambdaInvokeBaseProps {
   /**
    * Lambda function to invoke
    */
@@ -19,7 +17,7 @@ export interface LambdaInvokeProps extends compute.TaskStateBaseProps {
   /**
    * The JSON that will be supplied as input to the Lambda function
    *
-   * @default - The state input (JSON path '$')
+   * @default - The state input (JSONata: '{% $states.input %}', JSONPath: '$')
    */
   readonly payload?: compute.TaskInput;
 
@@ -77,11 +75,70 @@ export interface LambdaInvokeProps extends compute.TaskStateBaseProps {
 }
 
 /**
+ * Properties for invoking a Lambda function with LambdaInvoke using JsonPath
+ */
+export interface LambdaInvokeJsonPathProps
+  extends LambdaInvokeBaseProps,
+    compute.TaskStateJsonPathBaseProps {}
+
+/**
+ * Properties for invoking a Lambda function with LambdaInvoke using Jsonata
+ */
+export interface LambdaInvokeJsonataProps
+  extends LambdaInvokeBaseProps,
+    compute.TaskStateJsonataBaseProps {}
+
+/**
+ * Properties for invoking a Lambda function with LambdaInvoke
+ */
+export interface LambdaInvokeProps
+  extends LambdaInvokeBaseProps,
+    compute.TaskStateBaseProps {}
+
+/**
  * Invoke a Lambda function as a Task
  *
  * @see https://docs.aws.amazon.com/step-functions/latest/dg/connect-lambda.html
  */
 export class LambdaInvoke extends compute.TaskStateBase {
+  /**
+   * Invoke a Lambda function as a Task using JSONPath
+   *
+   * @see https://docs.aws.amazon.com/step-functions/latest/dg/connect-lambda.html
+   */
+  public static jsonPath(
+    scope: Construct,
+    id: string,
+    props: LambdaInvokeJsonPathProps,
+  ) {
+    return new LambdaInvoke(scope, id, props);
+  }
+  /**
+   * Invoke a Lambda function as a Task using JSONata
+   *
+   * @see https://docs.aws.amazon.com/step-functions/latest/dg/connect-lambda.html
+   *
+   * @example
+   * import { aws } from "terraconstructs";
+   *
+   * declare const fn: aws.compute.LambdaFunction;
+   * aws.compute.tasks.LambdaInvoke.jsonata(stack, "Invoke", {
+   *   lambdaFunction: fn,
+   *   payload: aws.compute.TaskInput.fromObject({ id: "{% $states.input.id %}" }),
+   *   outputs: { status: "{% $states.result.Payload.status %}" },
+   * });
+   */
+  public static jsonata(
+    scope: Construct,
+    id: string,
+    props: LambdaInvokeJsonataProps,
+  ) {
+    return new LambdaInvoke(scope, id, {
+      ...props,
+      queryLanguage: compute.QueryLanguage.JSONATA,
+    });
+  }
+
   private static readonly SUPPORTED_INTEGRATION_PATTERNS: compute.IntegrationPattern[] =
     [
       compute.IntegrationPattern.REQUEST_RESPONSE,
@@ -167,33 +224,36 @@ export class LambdaInvoke extends compute.TaskStateBase {
   /**
    * @internal
    */
-  protected _renderTask(): any {
-    if (this.props.payloadResponseOnly) {
-      return {
-        Resource: this.props.lambdaFunction.functionArn,
-        ...(this.props.payload && {
-          Parameters: compute.FieldUtils.renderObject(this.props.payload.value),
-        }),
-      };
-    } else {
-      return {
-        Resource: integrationResourceArn(
-          this,
-          "lambda",
-          "invoke",
-          this.integrationPattern,
-        ),
-        Parameters: compute.FieldUtils.renderObject({
-          FunctionName: this.props.lambdaFunction.functionArn,
-          Payload: this.props.payload
-            ? this.props.payload.value
-            : compute.TaskInput.fromJsonPathAt("$").value,
-          InvocationType: this.props.invocationType,
-          ClientContext: this.props.clientContext,
-          Qualifier: this.props.qualifier,
-        }),
-      };
-    }
+  protected _renderTask(topLevelQueryLanguage?: compute.QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.props.queryLanguage,
+    );
+    const [resource, paramOrArg] = this.props.payloadResponseOnly
+      ? [this.props.lambdaFunction.functionArn, this.props.payload?.value]
+      : [
+          integrationResourceArn(
+            this,
+            "lambda",
+            "invoke",
+            this.integrationPattern,
+          ),
+          {
+            FunctionName: this.props.lambdaFunction.functionArn,
+            Payload:
+              this.props.payload?.value ??
+              (queryLanguage === compute.QueryLanguage.JSONATA
+                ? "{% $states.input %}"
+                : compute.TaskInput.fromJsonPathAt("$").value),
+            InvocationType: this.props.invocationType,
+            ClientContext: this.props.clientContext,
+            Qualifier: this.props.qualifier,
+          },
+        ];
+    return {
+      Resource: resource,
+      ...this._renderParametersOrArguments(paramOrArg, queryLanguage),
+    };
   }
 }
 

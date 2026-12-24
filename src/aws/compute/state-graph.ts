@@ -4,6 +4,7 @@ import { Duration } from "../..";
 import * as iam from "../iam";
 import { DistributedMap } from "./states/distributed-map";
 import { State } from "./states/state";
+import { QueryLanguage } from "./types";
 
 /**
  * A collection of connected states
@@ -113,10 +114,10 @@ export class StateGraph {
   /**
    * Return the Amazon States Language JSON for this graph
    */
-  public toGraphJson(): object {
+  public toGraphJson(queryLanguage?: QueryLanguage): object {
     const states: any = {};
     for (const state of this.allStates) {
-      states[state.stateId] = state.toStateJson();
+      states[state.stateId] = state.toStateJson(queryLanguage);
     }
 
     return {

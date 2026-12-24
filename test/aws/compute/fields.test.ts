@@ -2,7 +2,7 @@ import { FieldUtils, JsonPath, TaskInput } from "../../../src/aws/compute";
 
 describe("Fields", () => {
   const jsonPathValidationErrorMsg =
-    /exactly '\$', '\$\$', start with '\$.', start with '\$\$.', start with '\$\[', or start with an intrinsic function: States.Array, States.ArrayPartition, States.ArrayContains, States.ArrayRange, States.ArrayGetItem, States.ArrayLength, States.ArrayUnique, States.Base64Encode, States.Base64Decode, States.Hash, States.JsonMerge, States.StringToJson, States.JsonToString, States.MathRandom, States.MathAdd, States.StringSplit, States.UUID, or States.Format./;
+    /exactly '\$', '\$\$', start with '\$', start with '\$\$.', start with '\$\[', or start with an intrinsic function: States.Array, States.ArrayPartition, States.ArrayContains, States.ArrayRange, States.ArrayGetItem, States.ArrayLength, States.ArrayUnique, States.Base64Encode, States.Base64Decode, States.Hash, States.JsonMerge, States.StringToJson, States.JsonToString, States.MathRandom, States.MathAdd, States.StringSplit, States.UUID, or States.Format./;
 
   test("deep replace correctly handles fields in arrays", () => {
     expect(
@@ -119,9 +119,7 @@ describe("Fields", () => {
       expect(JsonPath.stringAt("States.StringSplit")).toBeDefined();
       expect(JsonPath.stringAt("States.UUID")).toBeDefined();
 
-      expect(() => JsonPath.stringAt("$hello")).toThrowError(
-        jsonPathValidationErrorMsg,
-      );
+      expect(() => JsonPath.stringAt("$hello")).not.toThrow();
       expect(() => JsonPath.stringAt("hello")).toThrowError(
         jsonPathValidationErrorMsg,
       );
@@ -132,9 +130,7 @@ describe("Fields", () => {
     test("context path must be correct", () => {
       expect(JsonPath.stringAt("$$")).toBeDefined();
 
-      expect(() => JsonPath.stringAt("$$hello")).toThrowError(
-        jsonPathValidationErrorMsg,
-      );
+      expect(() => JsonPath.stringAt("$$hello")).not.toThrow();
       expect(() => JsonPath.stringAt("hello")).toThrowError(
         jsonPathValidationErrorMsg,
       );
@@ -618,4 +614,32 @@ test("find task token even if nested in intrinsic functions", () => {
       x: JsonPath.stringAt("States.Array($$.Task.Token)"),
     }),
   ).toEqual(true);
+});
+
+test("find task token should handle null values", () => {
+  expect(
+    FieldUtils.containsTaskToken({
+      x: JsonPath.array(JsonPath.taskToken),
+      y: null,
+    }),
+  ).toEqual(true);
+});
+
+test.each([
+  ["{% $states.context %}", true],
+  ["{% $states.context.Task %}", true],
+  ["{% $states.context.Task.Token %}", true],
+  ["{% $states.context.Execution.Id %}", false],
+  ["{% $states.input %}", false],
+  ["$states.context.Task.Token", false],
+])("containsTaskToken of %s is %s", (expression, expected) => {
+  expect(FieldUtils.containsTaskToken({ a: { b: [expression] } })).toEqual(
+    expected,
+  );
+});
+
+test("JSONPath fields can reference workflow variables", () => {
+  expect(
+    FieldUtils.renderObject({ field: JsonPath.stringAt("$customer.name") }),
+  ).toStrictEqual({ "field.$": "$customer.name" });
 });

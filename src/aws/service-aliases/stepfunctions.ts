@@ -54,6 +54,8 @@ export {
   Pass,
   ProcessorMode,
   ProcessorType,
+  ProvideItems,
+  QueryLanguage,
   Result,
   ResultWriter,
   S3CsvItemReader,

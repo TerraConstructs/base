@@ -52,6 +52,10 @@ lambda-invoke: ## Test StateMachine with Lambda Invoke Activity Handlers
 	go test -v -count 1 -timeout 15m ./... -run ^TestLambdaInvoke$$
 .PHONY: lambda-invoke
 
+lambda-invoke-jsonata: ## Test JSONata StateMachine with Lambda Invoke Activity Handlers
+	go test -v -count 1 -timeout 15m ./... -run ^TestLambdaInvokeJsonata$$
+.PHONY: lambda-invoke-jsonata
+
 eventbridge-put-events: ## Test StateMachine putting events in user Event Bus
 	go test -v -count 1 -timeout 15m ./... -run ^TestEventbridgePutEvents$$
 .PHONY: eventbridge-put-events

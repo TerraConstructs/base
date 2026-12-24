@@ -1,5 +1,6 @@
 import { Construct } from "constructs";
 import { iam, compute } from "../../../../src/aws";
+import { _getActualQueryLanguage } from "../../../../src/aws/compute/private/query-language";
 
 export interface FakeTaskProps extends compute.TaskStateBaseProps {
   // readonly metrics?: compute.TaskMetricsConfig;
@@ -19,12 +20,13 @@ export class FakeTask extends compute.TaskStateBase {
   /**
    * @internal
    */
-  protected _renderTask(): any {
+  protected _renderTask(topLevelQueryLanguage?: compute.QueryLanguage): any {
     return {
       Resource: "my-resource",
-      Parameters: compute.FieldUtils.renderObject({
-        MyParameter: "myParameter",
-      }),
+      ...this._renderParametersOrArguments(
+        { MyParameter: "myParameter" },
+        _getActualQueryLanguage(topLevelQueryLanguage, this.queryLanguage),
+      ),
     };
   }
 }

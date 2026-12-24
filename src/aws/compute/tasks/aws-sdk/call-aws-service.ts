@@ -2,15 +2,10 @@ import { Token } from "cdktn";
 import { Construct } from "constructs";
 import * as compute from "../../";
 import * as iam from "../../../iam";
+import { _getActualQueryLanguage } from "../../private/query-language";
 import { integrationResourceArn } from "../private/task-utils";
 
-/**
- * Properties for calling an AWS service's API action from your
- * state machine.
- *
- * @see https://docs.aws.amazon.com/step-functions/latest/dg/supported-services-awssdk.html
- */
-export interface CallAwsServiceProps extends compute.TaskStateBaseProps {
+interface CallAwsServiceOptions {
   /**
    * The AWS service to call.
    *
@@ -67,9 +62,64 @@ export interface CallAwsServiceProps extends compute.TaskStateBaseProps {
 }
 
 /**
+ * Properties for calling an AWS service's API action using JSONPath from your
+ * state machine.
+ *
+ * @see https://docs.aws.amazon.com/step-functions/latest/dg/supported-services-awssdk.html
+ */
+export interface CallAwsServiceJsonPathProps
+  extends compute.TaskStateJsonPathBaseProps,
+    CallAwsServiceOptions {}
+
+/**
+ * Properties for calling an AWS service's API action using JSONata from your
+ * state machine.
+ *
+ * @see https://docs.aws.amazon.com/step-functions/latest/dg/supported-services-awssdk.html
+ */
+export interface CallAwsServiceJsonataProps
+  extends compute.TaskStateJsonataBaseProps,
+    CallAwsServiceOptions {}
+
+/**
+ * Properties for calling an AWS service's API action from your
+ * state machine.
+ *
+ * @see https://docs.aws.amazon.com/step-functions/latest/dg/supported-services-awssdk.html
+ */
+export interface CallAwsServiceProps
+  extends compute.TaskStateBaseProps,
+    CallAwsServiceOptions {}
+
+/**
  * A StepFunctions task to call an AWS service API
  */
 export class CallAwsService extends compute.TaskStateBase {
+  /**
+   * A StepFunctions task using JSONPath to call an AWS service API
+   */
+  public static jsonPath(
+    scope: Construct,
+    id: string,
+    props: CallAwsServiceJsonPathProps,
+  ) {
+    return new CallAwsService(scope, id, props);
+  }
+
+  /**
+   * A StepFunctions task using JSONata to call an AWS service API
+   */
+  public static jsonata(
+    scope: Construct,
+    id: string,
+    props: CallAwsServiceJsonataProps,
+  ) {
+    return new CallAwsService(scope, id, {
+      ...props,
+      queryLanguage: compute.QueryLanguage.JSONATA,
+    });
+  }
+
   // protected readonly taskMetrics?: sfn.TaskMetricsConfig;
   protected readonly taskPolicies?: iam.PolicyStatement[];
 
@@ -126,7 +176,11 @@ export class CallAwsService extends compute.TaskStateBase {
   /**
    * @internal
    */
-  protected _renderTask(): any {
+  protected _renderTask(topLevelQueryLanguage?: compute.QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.props.queryLanguage,
+    );
     let service = this.props.service;
 
     if (!Token.isUnresolved(service)) {
@@ -143,7 +197,10 @@ export class CallAwsService extends compute.TaskStateBase {
         `${service}:${this.props.action}`,
         this.props.integrationPattern,
       ),
-      Parameters: compute.FieldUtils.renderObject(this.props.parameters) ?? {}, // Parameters is required for aws-sdk
+      ...this._renderParametersOrArguments(
+        this.props.parameters ?? {},
+        queryLanguage,
+      ), // Parameters is required for aws-sdk
     };
   }
 }

@@ -1,19 +1,18 @@
 import { Construct } from "constructs";
 import * as compute from "../../";
 import * as iam from "../../../iam";
+import { _getActualQueryLanguage } from "../../private/query-language";
 // import { IKey } from "../../../encryption";
 // import { CustomerManagedEncryptionConfiguration } from "../../customer-managed-key-encryption-configuration";
 
-/**
- * Properties for invoking an Activity worker
- */
-export interface StepFunctionsInvokeActivityProps
-  extends compute.TaskStateBaseProps {
+interface StepFunctionsInvokeActivityOptions {
   /**
    * Step Functions Activity to invoke
    */
   readonly activity: compute.IActivity;
+}
 
+interface StepFunctionsInvokeActivityJsonPathOptions {
   /**
    * Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input.
    *
@@ -25,11 +24,65 @@ export interface StepFunctionsInvokeActivityProps
 }
 
 /**
+ * Properties for invoking an Activity worker using JSONPath
+ */
+export interface StepFunctionsInvokeActivityJsonPathProps
+  extends compute.TaskStateJsonPathBaseProps,
+    StepFunctionsInvokeActivityOptions,
+    StepFunctionsInvokeActivityJsonPathOptions {}
+
+/**
+ * Properties for invoking an Activity worker using JSONata
+ */
+export interface StepFunctionsInvokeActivityJsonataProps
+  extends compute.TaskStateJsonataBaseProps,
+    StepFunctionsInvokeActivityOptions,
+    compute.JsonataStateOptions {}
+
+/**
+ * Properties for invoking an Activity worker
+ */
+export interface StepFunctionsInvokeActivityProps
+  extends compute.TaskStateBaseProps,
+    StepFunctionsInvokeActivityOptions,
+    StepFunctionsInvokeActivityJsonPathOptions,
+    compute.JsonataStateOptions {}
+
+/**
  * A Step Functions Task to invoke an Activity worker.
  *
  * An Activity can be used directly as a Resource.
  */
 export class StepFunctionsInvokeActivity extends compute.TaskStateBase {
+  /**
+   * A Step Functions Task using JSONPath to invoke an Activity worker.
+   *
+   * An Activity can be used directly as a Resource.
+   */
+  public static jsonPath(
+    scope: Construct,
+    id: string,
+    props: StepFunctionsInvokeActivityJsonPathProps,
+  ) {
+    return new StepFunctionsInvokeActivity(scope, id, props);
+  }
+
+  /**
+   * A Step Functions Task using JSONata to invoke an Activity worker.
+   *
+   * An Activity can be used directly as a Resource.
+   */
+  public static jsonata(
+    scope: Construct,
+    id: string,
+    props: StepFunctionsInvokeActivityJsonataProps,
+  ) {
+    return new StepFunctionsInvokeActivity(scope, id, {
+      ...props,
+      queryLanguage: compute.QueryLanguage.JSONATA,
+    });
+  }
+
   // protected readonly taskMetrics?: compute.TaskMetricsConfig;
   // No IAM permissions necessary unless the Activity uses a customer managed KMS key
   protected readonly taskPolicies?: iam.PolicyStatement[];
@@ -59,12 +112,18 @@ export class StepFunctionsInvokeActivity extends compute.TaskStateBase {
   /**
    * @internal
    */
-  protected _renderTask(): any {
+  protected _renderTask(topLevelQueryLanguage?: compute.QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.props.queryLanguage,
+    );
+    const paramOrArgProps = this.props.parameters ?? this.props.arguments;
+    const paramOrArg = paramOrArgProps
+      ? this._renderParametersOrArguments(paramOrArgProps, queryLanguage)
+      : undefined;
     return {
       Resource: this.props.activity.activityArn,
-      Parameters: this.props.parameters
-        ? compute.FieldUtils.renderObject(this.props.parameters)
-        : undefined,
+      ...paramOrArg,
     };
   }
 
