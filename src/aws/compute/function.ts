@@ -64,6 +64,22 @@ export interface FunctionOutputs {
   readonly defaultSecurityGroup?: string | IResolvable;
 }
 
+/**
+ * Options shared by all Lambda function constructs.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const vpc = new aws.compute.Vpc(stack, "Vpc");
+ * new aws.compute.LambdaFunction(stack, "VpcHandler", {
+ *   runtime: aws.compute.Runtime.NODEJS_LATEST,
+ *   handler: "index.handler",
+ *   code: aws.compute.Code.fromInline("exports.handler = async () => {};"),
+ *   vpc,
+ *   vpcSubnets: { subnetType: aws.compute.SubnetType.PRIVATE_WITH_EGRESS },
+ *   securityGroups: [new aws.compute.SecurityGroup(stack, "FnSg", { vpc })],
+ * });
+ */
 export interface FunctionOptions extends EventInvokeConfigOptions {
   /**
    * Force function name (for adoption of existing resources).
@@ -399,6 +415,18 @@ export interface FunctionProps extends FunctionOptions {
  *
  * @resource aws_lambda_function
  * @beacon-class compute.IFunction
+ *
+ * @example
+ * import * as path from "path";
+ * import { aws, Duration } from "terraconstructs";
+ *
+ * const fn = new aws.compute.LambdaFunction(stack, "Handler", {
+ *   runtime: aws.compute.Runtime.NODEJS_LATEST,
+ *   handler: "index.handler",
+ *   code: aws.compute.Code.fromAsset(path.join(__dirname, "handler")),
+ *   environment: { LOG_LEVEL: "info" },
+ *   timeout: Duration.seconds(30),
+ * });
  */
 export class LambdaFunction extends LambdaFunctionBase implements IFunction {
   // TODO: Terraform aws_lambda_function == CDK FunctionVersion
@@ -1434,6 +1462,16 @@ export enum ApplicationLogLevel {
  * Lambda will print the logs as Structured JSON Logs, with the corresponding timestamp and log level
  * of each event. Selecting ‘JSON’ format will only allow customer’s to have different log level
  * Application log level and the System log level.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * new aws.compute.LambdaFunction(stack, "Handler", {
+ *   runtime: aws.compute.Runtime.NODEJS_24_X,
+ *   handler: "index.handler",
+ *   code: aws.compute.Code.fromInline("exports.handler = async () => {};"),
+ *   loggingFormat: aws.compute.LoggingFormat.JSON,
+ * });
  */
 export enum LoggingFormat {
   /**

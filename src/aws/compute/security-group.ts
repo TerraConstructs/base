@@ -465,6 +465,20 @@ export interface SecurityGroupImportOptions {
  *   mutable: false
  * });
  * ```
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const vpc = new aws.compute.Vpc(stack, "Vpc");
+ * const securityGroup = new aws.compute.SecurityGroup(stack, "WebSg", {
+ *   vpc,
+ *   allowAllOutbound: true,
+ * });
+ * securityGroup.addIngressRule(
+ *   aws.compute.Peer.anyIpv4(),
+ *   aws.compute.Port.tcp(443),
+ *   "Allow HTTPS",
+ * );
  */
 export class SecurityGroup extends SecurityGroupBase {
   /**

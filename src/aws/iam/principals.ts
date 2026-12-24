@@ -375,6 +375,20 @@ export abstract class PrincipalBase implements IAssumeRolePrincipal {
  * You cannot specify IAM groups or instance profiles as principals
  *
  * @see https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_principal.html
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const secret = new aws.encryption.Secret(stack, "Secret");
+ * secret.addToResourcePolicy(
+ *   new aws.iam.PolicyStatement({
+ *     actions: ["secretsmanager:GetSecretValue"],
+ *     resources: ["*"],
+ *     principals: [
+ *       new aws.iam.ArnPrincipal("arn:aws:iam::123456789012:user/my-user"),
+ *     ],
+ *   }),
+ * );
  */
 export class ArnPrincipal extends PrincipalBase {
   /**
@@ -470,6 +484,13 @@ export interface ServicePrincipalOpts {
 
 /**
  * An IAM principal that represents an AWS service (i.e. `sqs.amazonaws.com`).
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * new aws.iam.Role(stack, "Role", {
+ *   assumedBy: new aws.iam.ServicePrincipal("sqs.amazonaws.com"),
+ * });
  */
 export class ServicePrincipal extends PrincipalBase {
   /**

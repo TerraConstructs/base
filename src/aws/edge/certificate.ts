@@ -132,6 +132,21 @@ export interface CertificateValidationOption {
 
 /**
  * Amazon issued certificate
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const zone = new aws.edge.DnsZone(stack, "Zone", {
+ *   zoneName: "example.com",
+ * });
+ * new aws.edge.PublicCertificate(stack, "Certificate", {
+ *   domainName: "example.com",
+ *   subjectAlternativeNames: ["*.example.com"],
+ *   validation: {
+ *     method: aws.edge.ValidationMethod.DNS,
+ *     hostedZone: zone,
+ *   },
+ * });
  */
 export class PublicCertificate extends CertificateBase implements ICertificate {
   /**
@@ -313,6 +328,18 @@ export class PublicCertificate extends CertificateBase implements ICertificate {
 
 /**
  * Method used to assert ownership of the domain
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const zone = aws.edge.DnsZone.fromZoneId(stack, "Zone", "Z1234567890");
+ * new aws.edge.PublicCertificate(stack, "Certificate", {
+ *   domainName: "example.com",
+ *   validation: {
+ *     method: aws.edge.ValidationMethod.DNS,
+ *     hostedZone: zone,
+ *   },
+ * });
  */
 export enum ValidationMethod {
   /**

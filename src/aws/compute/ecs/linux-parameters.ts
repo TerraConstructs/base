@@ -52,6 +52,22 @@ export interface LinuxParametersProps {
 
 /**
  * Linux-specific options that are applied to the container.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const { ecs } = aws.compute;
+ * const linuxParameters = new ecs.LinuxParameters(stack, "LinuxParameters", {
+ *   initProcessEnabled: true,
+ * });
+ * linuxParameters.dropCapabilities(ecs.Capability.KILL);
+ *
+ * const taskDefinition = new ecs.Ec2TaskDefinition(stack, "TaskDef");
+ * taskDefinition.addContainer("app", {
+ *   image: ecs.ContainerImage.fromRegistry("nginx"),
+ *   memoryLimitMiB: 1024,
+ *   linuxParameters,
+ * });
  */
 export class LinuxParameters extends Construct {
   /**

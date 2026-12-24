@@ -53,6 +53,17 @@ export interface CloudfrontAccessConfig {
 
 /**
  * A reference to a bucket outside this stack
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const bucket = aws.storage.Bucket.fromBucketAttributes(stack, "Imported", {
+ *   bucketName: "my-existing-bucket",
+ * });
+ * const role = new aws.iam.Role(stack, "Reader", {
+ *   assumedBy: new aws.iam.ServicePrincipal("lambda.amazonaws.com"),
+ * });
+ * bucket.grantRead(role);
  */
 export interface BucketAttributes {
   /**
@@ -368,6 +379,15 @@ export interface BucketProps extends AwsConstructProps {
 
 /**
  * Outputs which may be registered for output via the Grid.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * // Adds a Terraform output "data" whose value has the BucketOutputs shape.
+ * new aws.storage.Bucket(stack, "Data", {
+ *   registerOutputs: true,
+ *   outputName: "data",
+ * });
  */
 export interface BucketOutputs {
   /**
@@ -1309,6 +1329,19 @@ export abstract class BucketBase extends AwsConstructBase implements IBucket {
  *
  * @resource aws_s3_bucket
  * @terraconstruct storage.IBucket
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const bucket = new aws.storage.Bucket(stack, "Data", {
+ *   versioned: true,
+ *   enforceSSL: true,
+ * });
+ *
+ * const role = new aws.iam.Role(stack, "Reader", {
+ *   assumedBy: new aws.iam.ServicePrincipal("lambda.amazonaws.com"),
+ * });
+ * bucket.grantRead(role);
  */
 
 export class Bucket extends BucketBase implements IBucket {
@@ -2021,6 +2054,14 @@ export enum StorageClass {
 
 /**
  * What kind of server-side encryption to apply to this bucket
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * new aws.storage.Bucket(stack, "Encrypted", {
+ *   encryption: aws.storage.BucketEncryption.KMS,
+ *   encryptionKey: new aws.encryption.Key(stack, "Key"),
+ * });
  */
 export enum BucketEncryption {
   /**
@@ -2062,6 +2103,22 @@ export enum BucketEncryption {
 /**
  * Notification event types.
  * @link https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html#supported-notification-event-types
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const bucket = new aws.storage.Bucket(stack, "Uploads");
+ * const fn = new aws.compute.LambdaFunction(stack, "OnUpload", {
+ *   runtime: aws.compute.Runtime.NODEJS_LATEST,
+ *   handler: "index.handler",
+ *   code: aws.compute.Code.fromInline("exports.handler = async () => {};"),
+ * });
+ * fn.addEventSource(
+ *   new aws.compute.sources.S3EventSource(bucket, {
+ *     events: [aws.storage.EventType.OBJECT_CREATED],
+ *     filters: [{ suffix: ".png" }],
+ *   }),
+ * );
  */
 export enum EventType {
   /**

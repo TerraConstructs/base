@@ -197,6 +197,16 @@ export interface RoleProps extends AwsConstructProps {
 
 /**
  * Options allowing customizing the behavior of `Role.fromRoleArn`.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const role = aws.iam.Role.fromRoleArn(
+ *   stack,
+ *   "ImportedRole",
+ *   "arn:aws:iam::123456789012:role/my-role",
+ *   { mutable: false },
+ * );
  */
 export interface FromRoleArnOptions {
   /**
@@ -245,6 +255,20 @@ export interface FromRoleNameOptions extends FromRoleArnOptions {}
  *
  * Defines an IAM role. The role is created with an assume policy document associated with
  * the specified AWS service principal defined in `serviceAssumeRole`.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const role = new aws.iam.Role(stack, "Role", {
+ *   assumedBy: new aws.iam.ServicePrincipal("lambda.amazonaws.com"),
+ *   managedPolicies: [
+ *     aws.iam.ManagedPolicy.fromAwsManagedPolicyName(
+ *       stack,
+ *       "BasicExecution",
+ *       "service-role/AWSLambdaBasicExecutionRole",
+ *     ),
+ *   ],
+ * });
  */
 export class Role extends AwsConstructBase implements IRole {
   /**

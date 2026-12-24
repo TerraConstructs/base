@@ -109,8 +109,22 @@ export abstract class Secret {
   public abstract grantRead(grantee: iam.IGrantable): iam.Grant;
 }
 
-/*
+/**
  * The options for creating a container definition.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const taskDefinition = new aws.compute.ecs.FargateTaskDefinition(
+ *   stack,
+ *   "TaskDef",
+ *   { cpu: 512, memoryLimitMiB: 1024 },
+ * );
+ * taskDefinition.addContainer("web", {
+ *   image: aws.compute.ecs.ContainerImage.fromRegistry("nginx"),
+ *   portMappings: [{ containerPort: 80 }],
+ *   logging: aws.compute.ecs.LogDrivers.awsLogs({ streamPrefix: "web" }),
+ * });
  */
 export interface ContainerDefinitionOptions {
   /**

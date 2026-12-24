@@ -144,6 +144,18 @@ interface AwsLookup {
 
 /**
  * A Terraform stack constrained to a single AWS Account/Region to simulate CFN behavior.
+ *
+ * @example
+ * import { App } from "cdktn";
+ * import { aws } from "terraconstructs";
+ *
+ * const app = new App();
+ * const stack = new aws.AwsStack(app, "MyStack", {
+ *   environmentName: "dev",
+ *   providerConfig: { region: "us-east-1" },
+ * });
+ * new aws.storage.Bucket(stack, "Data");
+ * app.synth();
  */
 export class AwsStack extends StackBase implements IAwsStack {
   // ref: https://github.com/aws/aws-cdk/blob/v2.150.0/packages/aws-cdk-lib/core/lib/stack.ts#L204
