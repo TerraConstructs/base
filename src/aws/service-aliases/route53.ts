@@ -1,0 +1,31 @@
+export type * from "../edge/dns-alias-record-targets";
+export type * from "../edge/dns-record";
+export type * from "../edge/dns-zone";
+export {
+  ARecord,
+  AaaaRecord,
+  ApiGatewayDomain,
+  ApiGatewayTarget,
+  ApiGatewayv2DomainProperties,
+  BucketWebsiteTarget,
+  CaaAmazonRecord,
+  CaaRecord,
+  CaaTag,
+  CnameRecord,
+  CrossAccountZoneDelegationRecord,
+  DistributionTarget,
+  DnsZone,
+  DsRecord,
+  LoadBalancerTarget,
+  MxRecord,
+  NsRecord,
+  RecordSet,
+  RecordTarget,
+  RecordType,
+  SrvRecord,
+  TxtRecord,
+  ZoneDelegationRecord,
+  determineFullyQualifiedDomainName,
+  makeHostedZoneArn,
+  validateZoneName,
+} from "../edge";
