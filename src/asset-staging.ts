@@ -127,11 +127,18 @@ class CachingBundler implements IAssetBundler {
     },
   ) {
     this.outputFileName = inner.outputFileName;
-    this.bundlerKey = inner.bundlerKey;
+    // cdktn shares keyed `OUTPUT` builds, skipping `bundle()`. Without a cache
+    // to read the shared build's hash from, stay keyless so each asset builds.
+    this.bundlerKey = capture && !cache ? undefined : inner.bundlerKey;
   }
 
+  /**
+   * The `OUTPUT` key of this asset's build. cdktn may share an earlier
+   * asset's build without calling `bundle()` here; the key then comes from
+   * that build's cache entry.
+   */
   public get capturedHash(): string | undefined {
-    return this.hash;
+    return this.hash ?? this.cache?.builds.get(this.cache.key)?.digest;
   }
 
   public bundle(options: BundleOptions): BundleResult {

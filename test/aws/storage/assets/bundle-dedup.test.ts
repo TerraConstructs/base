@@ -4,6 +4,7 @@ import * as path from "path";
 import { App, BundleResult, Testing } from "cdktn";
 import type { BundleOptions, IAssetBundler } from "cdktn";
 import { AssetHashType } from "../../../../src";
+import { resolveSha256AssetHash } from "../../../../src/asset-staging";
 import { AwsStack } from "../../../../src/aws/aws-stack";
 import { Asset } from "../../../../src/aws/storage/assets";
 
@@ -102,6 +103,33 @@ describe("bundled assets with identical inputs", () => {
     expect(
       stagedZip(stacks[1], assets[1]).equals(stagedZip(stacks[0], assets[0])),
     ).toBe(true);
+  });
+
+  // cdktn may share a keyed build between assets, calling only the first
+  // asset's bundler.
+  test("an asset whose bundler is never called gets the shared build's hash", () => {
+    const { stack } = makeStack();
+    const { bundler } = copyBundler("copy-v1");
+    const resolve = () =>
+      resolveSha256AssetHash({
+        scope: stack,
+        sourcePath: source,
+        assetHashType: AssetHashType.OUTPUT,
+        bundler,
+      });
+    const [built, shared] = [resolve(), resolve()];
+    const outputDir = path.join(workspace, "output");
+    fs.mkdirSync(outputDir);
+    built.bundler!.bundle({ source, outputDir });
+
+    const assets = [built, shared].map((resolution) => {
+      const asset = { assetHash: "cdktn-hash" };
+      resolution.finalize(asset);
+      return asset;
+    });
+
+    expect(assets[0].assetHash).not.toBe("cdktn-hash");
+    expect(assets[1].assetHash).toBe(assets[0].assetHash);
   });
 
   test("an edited source is bundled again by the next app", () => {
