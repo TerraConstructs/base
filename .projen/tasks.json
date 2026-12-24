@@ -164,6 +164,15 @@
         }
       ]
     },
+    "docs:lookup-data": {
+      "name": "docs:lookup-data",
+      "description": "Generate the data file of the terraconstructs-api command",
+      "steps": [
+        {
+          "exec": "ts-node --project projenrc/tsconfig.json projenrc/agent-docs/generate-lookup-data.ts"
+        }
+      ]
+    },
     "eject": {
       "name": "eject",
       "description": "Remove projen from the project",
@@ -268,6 +277,9 @@
       "steps": [
         {
           "spawn": "docs:llms"
+        },
+        {
+          "spawn": "docs:lookup-data"
         }
       ]
     },

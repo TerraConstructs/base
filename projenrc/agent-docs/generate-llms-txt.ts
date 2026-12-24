@@ -1,24 +1,16 @@
 import * as fs from "fs";
 import * as path from "path";
-import { Assembly, loadAssemblyFromPath } from "@jsii/spec";
 import { LLMS_TXT, renderLlmsTxt } from "./llms-txt";
+import { loadAssembly } from "./load-assembly";
 import { readServiceAliases } from "./service-aliases";
 
 const root = path.resolve(__dirname, "..", "..");
 
-/** The generator only reads names and docs, so every jsii feature is fine. */
-function load(directory: string): Assembly {
-  const { usedFeatures } = JSON.parse(
-    fs.readFileSync(path.join(directory, ".jsii"), "utf-8"),
-  );
-  return loadAssemblyFromPath(directory, false, usedFeatures ?? []);
-}
-
-const assembly = load(root);
+const assembly = loadAssembly(root);
 const result = renderLlmsTxt({
   assembly,
   dependencies: Object.keys(assembly.dependencies ?? {}).map((name) =>
-    load(path.join(root, "node_modules", name)),
+    loadAssembly(path.join(root, "node_modules", name)),
   ),
   skeleton: fs.readFileSync(path.join(__dirname, "skeleton.ts"), "utf-8"),
   aliases: readServiceAliases(root),
