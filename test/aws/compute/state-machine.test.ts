@@ -2,6 +2,7 @@ import { dataAwsIamPolicyDocument, sfnStateMachine } from "@cdktn/provider-aws";
 import { Testing } from "cdktn";
 import "cdktn/lib/testing/adapters/jest";
 import { FakeTask } from "./private/fake-task";
+import { innerJson } from "./private/render-util";
 import { storage, iam, compute, AwsStack } from "../../../src/aws";
 // import * as task from "../../../src/aws/compute/tasks";
 // import * as kms from "../../aws-kms";
@@ -43,6 +44,93 @@ describe("State Machine", () => {
     //       '{"StartAt":"Pass","States":{"Pass":{"Type":"Pass","End":true}}}',
     //   },
     // );
+  });
+
+  test("State machine query language is rendered and inherited by its states", () => {
+    // WHEN
+    new compute.StateMachine(stack, "MyStateMachine", {
+      queryLanguage: compute.QueryLanguage.JSONATA,
+      definitionBody: compute.DefinitionBody.fromChainable(
+        new FakeTask(stack, "Inherits").next(
+          new FakeTask(stack, "Explicit", {
+            queryLanguage: compute.QueryLanguage.JSONATA,
+          }),
+        ),
+      ),
+    });
+
+    // THEN
+    stack.prepareStack();
+    expect(
+      innerJson(Testing.synth(stack), sfnStateMachine.SfnStateMachine, {
+        id: "MyStateMachine_6C968CA5",
+        field: "definition",
+      }),
+    ).toStrictEqual({
+      StartAt: "Inherits",
+      QueryLanguage: "JSONata",
+      States: {
+        Inherits: {
+          Type: "Task",
+          Resource: "my-resource",
+          Arguments: { MyParameter: "myParameter" },
+          Next: "Explicit",
+        },
+        Explicit: {
+          Type: "Task",
+          Resource: "my-resource",
+          Arguments: { MyParameter: "myParameter" },
+          End: true,
+        },
+      },
+    });
+  });
+
+  test("fails if a state uses JSONPath in a JSONata state machine", () => {
+    expect(
+      () =>
+        new compute.StateMachine(stack, "MyStateMachine", {
+          queryLanguage: compute.QueryLanguage.JSONATA,
+          definitionBody: compute.DefinitionBody.fromChainable(
+            new FakeTask(stack, "Task", {
+              queryLanguage: compute.QueryLanguage.JSON_PATH,
+            }),
+          ),
+        }),
+    ).toThrow(
+      "'queryLanguage' can not be 'JSONPath' if set to 'JSONata' for whole state machine Default/Task",
+    );
+  });
+
+  test("Terraform template sequences in JSONata expressions are escaped and references are kept", () => {
+    // GIVEN
+    const role = new iam.Role(stack, "Role", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+    });
+
+    // WHEN
+    new compute.StateMachine(stack, "MyStateMachine", {
+      definitionBody: compute.DefinitionBody.fromChainable(
+        new FakeTask(stack, "Task", {
+          queryLanguage: compute.QueryLanguage.JSONATA,
+          outputs: '{%{"a": $x}%}',
+          assign: { arn: `{% '${role.roleArn}' %}` },
+        }),
+      ),
+    });
+
+    // THEN
+    stack.prepareStack();
+    expect(
+      innerJson(Testing.synth(stack), sfnStateMachine.SfnStateMachine, {
+        id: "MyStateMachine_6C968CA5",
+        field: "definition",
+      }).States.Task,
+    ).toMatchObject({
+      QueryLanguage: "JSONata",
+      Output: '{%%{"a": $x}%}',
+      Assign: { arn: `{% '${stack.resolve(role.roleArn)}' %}` },
+    });
   });
 
   test("Instantiate Default State Machine with string definition", () => {

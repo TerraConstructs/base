@@ -21,6 +21,63 @@ describe("Wait State", () => {
     });
   });
 
+  test("wait time from JSONata expression as timestamp", () => {
+    // GIVEN
+    const jsonataExpression = "{% $timestamp %}";
+
+    // WHEN
+    const waitTime = WaitTime.timestamp(jsonataExpression);
+
+    // THEN
+    expect(waitTime).toEqual({
+      json: {
+        Timestamp: "{% $timestamp %}",
+      },
+    });
+  });
+
+  test("wait time from JSONata expression as seconds", () => {
+    // GIVEN
+    const jsonataExpression = "{% $seconds %}";
+
+    // WHEN
+    const waitTime = WaitTime.seconds(jsonataExpression);
+
+    // THEN
+    expect(waitTime).toEqual({
+      json: {
+        Seconds: "{% $seconds %}",
+      },
+    });
+  });
+
+  test("Wait State using JSONata", () => {
+    // GIVEN
+    const stack = new AwsStack(Testing.app());
+
+    // WHEN
+    const definition = Wait.jsonata(stack, "JSONataWait", {
+      time: WaitTime.seconds("{% $seconds %}"),
+      outputs: { foo: "{% $states.input.foo %}" },
+      assign: { bar: "{% $states.input.bar %}" },
+    });
+
+    // THEN
+    expect(render(stack, definition)).toStrictEqual({
+      StartAt: "JSONataWait",
+      States: {
+        JSONataWait: {
+          Type: "Wait",
+          QueryLanguage: "JSONata",
+          Seconds: "{% $seconds %}",
+          Output: { foo: "{% $states.input.foo %}" },
+          Assign: { bar: "{% $states.input.bar %}" },
+          End: true,
+        },
+      },
+    });
+  });
+
   test("wait time from seconds path in state object", () => {
     // GIVEN
     const secondsPath = "$.waitSeconds";

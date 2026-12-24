@@ -1011,6 +1011,275 @@ describe("State Machine Resources", () => {
     });
   });
 
+  test("Pass with JSONPath should render InputPath / Parameters / OutputPath correctly", () => {
+    // GIVEN
+    const task = compute.Pass.jsonPath(stack, "Pass", {
+      stateName: "my-pass-state",
+      inputPath: "$",
+      outputPath: "$.state",
+      parameters: {
+        "input.$": "$",
+        stringArgument: "inital-task",
+        numberArgument: 123,
+        booleanArgument: true,
+        arrayArgument: ["a", "b", "c"],
+      },
+    });
+
+    // WHEN
+    const taskState = task.toStateJson();
+
+    // THEN
+    expect(taskState).toStrictEqual({
+      End: true,
+      InputPath: "$",
+      OutputPath: "$.state",
+      Parameters: {
+        "input.$": "$",
+        stringArgument: "inital-task",
+        numberArgument: 123,
+        booleanArgument: true,
+        arrayArgument: ["a", "b", "c"],
+      },
+      Type: "Pass",
+      Comment: undefined,
+      Result: undefined,
+      ResultPath: undefined,
+    });
+  });
+
+  test("Pass with JSONata should render Output correctly", () => {
+    // GIVEN
+    const pass = compute.Pass.jsonata(stack, "Pass", {
+      outputs: {
+        input: "{% $states.input %}",
+        stringArgument: "inital-task",
+        numberArgument: 123,
+        booleanArgument: true,
+        arrayArgument: ["a", "b", "c"],
+      },
+    });
+
+    // WHEN
+    const passState = pass.toStateJson();
+
+    // THEN
+    expect(passState).toStrictEqual({
+      Type: "Pass",
+      QueryLanguage: "JSONata",
+      Output: {
+        input: "{% $states.input %}",
+        stringArgument: "inital-task",
+        numberArgument: 123,
+        booleanArgument: true,
+        arrayArgument: ["a", "b", "c"],
+      },
+      End: true,
+      Comment: undefined,
+      InputPath: undefined,
+      Result: undefined,
+      ResultPath: undefined,
+      Parameters: undefined,
+      OutputPath: undefined,
+    });
+  });
+
+  test("Pass with JSONata should render Assign as is", () => {
+    // GIVEN
+    const task = compute.Pass.jsonata(stack, "Pass", {
+      assign: {
+        id: "{% $states.input.order.id %}",
+        products: [
+          {
+            id: "{% $states.input.order.product.id %}",
+            currentPrice: "{% $states.result.Payload.current_price %}",
+            name: "{% $states.input.order.product.name %}",
+          },
+        ],
+        count: 42,
+        available: true,
+      },
+    });
+
+    // WHEN
+    const taskState = task.toStateJson();
+
+    // THEN
+    expect(taskState).toStrictEqual({
+      Type: "Pass",
+      QueryLanguage: "JSONata",
+      Assign: {
+        id: "{% $states.input.order.id %}",
+        products: [
+          {
+            id: "{% $states.input.order.product.id %}",
+            currentPrice: "{% $states.result.Payload.current_price %}",
+            name: "{% $states.input.order.product.name %}",
+          },
+        ],
+        count: 42,
+        available: true,
+      },
+      End: true,
+      Comment: undefined,
+      InputPath: undefined,
+      Result: undefined,
+      ResultPath: undefined,
+      Parameters: undefined,
+      OutputPath: undefined,
+    });
+  });
+
+  test("Pass with JSONPath should render Assign correctly", () => {
+    // GIVEN
+    const task = compute.Pass.jsonPath(stack, "Pass", {
+      assign: {
+        details: {
+          status: "SUCCESS",
+          lineItems: compute.JsonPath.stringAt("$.order.items"),
+        },
+        resultCode: compute.JsonPath.stringAt("$.result.code"),
+        message: compute.JsonPath.format(
+          "Hello {}",
+          compute.JsonPath.stringAt("$customer.name"),
+        ),
+        startTime: compute.JsonPath.stringAt("$$.Execution.StartTime"),
+      },
+    });
+
+    // WHEN
+    const taskState = task.toStateJson();
+
+    // THEN
+    expect(taskState).toStrictEqual({
+      Type: "Pass",
+      Assign: {
+        details: {
+          status: "SUCCESS",
+          "lineItems.$": "$.order.items",
+        },
+        "resultCode.$": "$.result.code",
+        "message.$": "States.Format('Hello {}', $customer.name)",
+        "startTime.$": "$$.Execution.StartTime",
+      },
+      End: true,
+      Comment: undefined,
+      InputPath: undefined,
+      Result: undefined,
+      ResultPath: undefined,
+      Parameters: undefined,
+      OutputPath: undefined,
+    });
+  });
+
+  test("Choice with JSONata should render Assign/Output correctly", () => {
+    // GIVEN
+    const nextState = compute.Pass.jsonata(stack, "Pass");
+    const choice = compute.Choice.jsonata(stack, "Choice", {
+      assign: {
+        a: "{% $default.a %}",
+        b: "default.b",
+      },
+      outputs: {
+        a: "{% $states.input.default.a %}",
+        b: "input.default.b",
+      },
+    }).otherwise(nextState);
+    choice.when(compute.Condition.jsonata("{% true %}"), nextState, {
+      assign: {
+        a: "{% $when.a %}",
+        b: "when.b",
+      },
+      outputs: {
+        a: "{% $states.input.when.a %}",
+        b: "input.when.b",
+      },
+    });
+
+    // WHEN
+    const choiceState = choice.toStateJson();
+
+    // THEN
+    expect(choiceState).toStrictEqual({
+      Type: "Choice",
+      Assign: {
+        a: "{% $default.a %}",
+        b: "default.b",
+      },
+      Output: {
+        a: "{% $states.input.default.a %}",
+        b: "input.default.b",
+      },
+      Choices: [
+        {
+          Condition: "{% true %}",
+          Next: "Pass",
+          Assign: {
+            a: "{% $when.a %}",
+            b: "when.b",
+          },
+          Output: {
+            a: "{% $states.input.when.a %}",
+            b: "input.when.b",
+          },
+          Comment: undefined,
+        },
+      ],
+      Default: "Pass",
+      QueryLanguage: "JSONata",
+      Comment: undefined,
+      InputPath: undefined,
+      Parameters: undefined,
+      OutputPath: undefined,
+    });
+  });
+
+  test("Choice with JSONPath should render Assign correctly", () => {
+    // GIVEN
+    const nextState = compute.Pass.jsonPath(stack, "Pass");
+    const choice = compute.Choice.jsonPath(stack, "Choice", {
+      assign: {
+        a: compute.JsonPath.stringAt("$default.a"),
+        b: "default.b",
+      },
+    }).otherwise(nextState);
+    choice.when(compute.Condition.stringEquals("$foo", "bar"), nextState, {
+      assign: {
+        a: compute.JsonPath.stringAt("$when.a"),
+        b: "when.b",
+      },
+    });
+
+    // WHEN
+    const choiceState = choice.toStateJson();
+
+    // THEN
+    expect(choiceState).toStrictEqual({
+      Type: "Choice",
+      Assign: {
+        "a.$": "$default.a",
+        b: "default.b",
+      },
+      Choices: [
+        {
+          StringEquals: "bar",
+          Variable: "$foo",
+          Next: "Pass",
+          Assign: {
+            "a.$": "$when.a",
+            b: "when.b",
+          },
+          Comment: undefined,
+        },
+      ],
+      Default: "Pass",
+      Comment: undefined,
+      InputPath: undefined,
+      Parameters: undefined,
+      OutputPath: undefined,
+    });
+  });
+
   test("parameters can be selected from the input with a path", () => {
     // GIVEN
     const task = new compute.Pass(stack, "Pass", {

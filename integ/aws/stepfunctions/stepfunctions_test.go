@@ -114,6 +114,11 @@ func TestLambdaInvoke(t *testing.T) {
 	runStepfunctionsIntegrationTest(t, "lambda-invoke", "us-east-1", validateStateMachineSucceeds)
 }
 
+// Run the apps/lambda-invoke-jsonata.ts integration test
+func TestLambdaInvokeJsonata(t *testing.T) {
+	runStepfunctionsIntegrationTest(t, "lambda-invoke-jsonata", "us-east-1", validateStateMachineSucceeds)
+}
+
 // Run the apps/lambda-invoke.payload.only.ts integration test
 func TestLambdaInvokePayloadOnly(t *testing.T) {
 	runStepfunctionsIntegrationTest(t, "lambda-invoke.payload.only", "us-east-1", validateStateMachineSucceeds)

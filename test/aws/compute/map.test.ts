@@ -261,6 +261,191 @@ describe("Map State", () => {
         },
       });
     });
+
+    test("and Jsonata Item Selector", () => {
+      // WHEN
+      const map = new compute.Map(stack, "Map State", {
+        stateName: "My-Map-State",
+        maxConcurrency: 1,
+        itemsPath: compute.JsonPath.stringAt("$.inputForMap"),
+        jsonataItemSelector: '{% {"foo": "foo", "bar": $states.input.bar} %}',
+      });
+      map.itemProcessor(new compute.Pass(stack, "Pass State"));
+
+      // THEN
+      expect(render(stack, map)).toStrictEqual({
+        StartAt: "My-Map-State",
+        States: {
+          "My-Map-State": {
+            Type: "Map",
+            End: true,
+            ItemSelector: '{% {"foo": "foo", "bar": $states.input.bar} %}',
+            ItemProcessor: {
+              ProcessorConfig: {
+                Mode: "INLINE",
+              },
+              StartAt: "Pass State",
+              States: {
+                "Pass State": {
+                  Type: "Pass",
+                  End: true,
+                },
+              },
+            },
+            ItemsPath: "$.inputForMap",
+            MaxConcurrency: 1,
+          },
+        },
+      });
+    });
+
+    test("using JSONata", () => {
+      // WHEN
+      const map = new compute.Map(stack, "Map State", {
+        stateName: "My-Map-State",
+        maxConcurrency: 1,
+        items: compute.ProvideItems.jsonata("{% $inputForMap %}"),
+        itemSelector: {
+          foo: "foo",
+          bar: "{% $bar %}",
+        },
+        queryLanguage: compute.QueryLanguage.JSONATA,
+        assign: {},
+      });
+      map.itemProcessor(new compute.Pass(stack, "Pass State"));
+
+      // THEN
+      expect(render(stack, map)).toStrictEqual({
+        StartAt: "My-Map-State",
+        States: {
+          "My-Map-State": {
+            Type: "Map",
+            Assign: {},
+            QueryLanguage: "JSONata",
+            End: true,
+            ItemSelector: {
+              foo: "foo",
+              bar: "{% $bar %}",
+            },
+            ItemProcessor: {
+              ProcessorConfig: {
+                Mode: "INLINE",
+              },
+              StartAt: "Pass State",
+              States: {
+                "Pass State": {
+                  Type: "Pass",
+                  End: true,
+                },
+              },
+            },
+            Items: "{% $inputForMap %}",
+            MaxConcurrency: 1,
+          },
+        },
+      });
+    });
+
+    test("using JSONata static method with Catch method", () => {
+      // WHEN
+      const map = compute.Map.jsonata(stack, "Map State", {
+        stateName: "My-Map-State",
+        maxConcurrency: 1,
+        items: compute.ProvideItems.jsonata("{% $inputForMap %}"),
+        itemSelector: {
+          foo: "foo",
+          bar: "{% $bar %}",
+        },
+        assign: {},
+      }).addCatch(
+        compute.Fail.jsonPath(stack, "failed", {
+          error: "ErrorHappened",
+          cause: "We got stuck",
+        }),
+        {
+          outputs: "$states.errorOutput",
+        },
+      );
+      map.itemProcessor(new compute.Pass(stack, "Pass State"));
+
+      // THEN
+      expect(render(stack, map)).toStrictEqual({
+        StartAt: "My-Map-State",
+        States: {
+          "My-Map-State": {
+            Type: "Map",
+            Assign: {},
+            Catch: [
+              {
+                ErrorEquals: ["States.ALL"],
+                Next: "failed",
+                Output: "$states.errorOutput",
+              },
+            ],
+            QueryLanguage: "JSONata",
+            End: true,
+            ItemSelector: {
+              foo: "foo",
+              bar: "{% $bar %}",
+            },
+            ItemProcessor: {
+              ProcessorConfig: {
+                Mode: "INLINE",
+              },
+              StartAt: "Pass State",
+              States: {
+                "Pass State": {
+                  Type: "Pass",
+                  End: true,
+                },
+              },
+            },
+            Items: "{% $inputForMap %}",
+            MaxConcurrency: 1,
+          },
+          failed: {
+            Type: "Fail",
+            Error: "ErrorHappened",
+            Cause: "We got stuck",
+          },
+        },
+      });
+    });
+
+    test("and jsonataMaxConcurrency", () => {
+      // WHEN
+      const map = new compute.Map(stack, "Map State", {
+        stateName: "My-Map-State",
+        jsonataMaxConcurrency: "{% $states.input.maxConcurrency %}",
+        itemsPath: compute.JsonPath.stringAt("$.inputForMap"),
+      });
+      map.itemProcessor(new compute.Pass(stack, "Pass State"));
+
+      // THEN
+      expect(render(stack, map)).toStrictEqual({
+        StartAt: "My-Map-State",
+        States: {
+          "My-Map-State": {
+            Type: "Map",
+            End: true,
+            ItemProcessor: {
+              ProcessorConfig: {
+                Mode: "INLINE",
+              },
+              StartAt: "Pass State",
+              States: {
+                "Pass State": {
+                  Type: "Pass",
+                  End: true,
+                },
+              },
+            },
+            ItemsPath: "$.inputForMap",
+            MaxConcurrency: "{% $states.input.maxConcurrency %}",
+          },
+        },
+      });
+    });
   });
 
   test("synth is successful with iterator", () => {
@@ -497,6 +682,118 @@ describe("Map State", () => {
 
   test("isPositiveInteger is true with max integer value", () => {
     expect(compute.isPositiveInteger(Number.MAX_SAFE_INTEGER)).toEqual(true);
+  });
+
+  test("fails in synthesis if parameters and jsonata item selector are defined", () => {
+    const stack = createStackWithMap((s) => {
+      const map = new compute.Map(s, "Map State", {
+        maxConcurrency: 1,
+        itemsPath: compute.JsonPath.stringAt("$.inputForMap"),
+        parameters: {
+          foo: "foo",
+          bar: compute.JsonPath.stringAt("$.bar"),
+        },
+        jsonataItemSelector: '{% { "foo": "foo", "bar": $states.input.bar } %}',
+      });
+
+      return map;
+    });
+
+    expect(() => Testing.synth(stack, true)).toThrow(
+      /Map state cannot have both parameters and an item selector/,
+    );
+  });
+
+  test("fails in synthesis if jsonata item selector is not a JSONata expression", () => {
+    const stack = createStackWithMap((s) => {
+      const map = new compute.Map(s, "Map State", {
+        maxConcurrency: 1,
+        itemsPath: compute.JsonPath.stringAt("$.inputForMap"),
+        jsonataItemSelector: "Invalid expression",
+      });
+
+      return map;
+    });
+
+    expect(() => Testing.synth(stack, true)).toThrow(
+      /The `jsonataItemSelector` property must be a valid JSONata expression/,
+    );
+  });
+
+  test("fails in synthesis if jsonataMaxConcurrency is not a valid JSONata expression", () => {
+    const stack = createStackWithMap((s) => {
+      const map = new compute.Map(s, "Map State", {
+        jsonataMaxConcurrency: "Invalid expression",
+        itemsPath: compute.JsonPath.stringAt("$.inputForMap"),
+      });
+      map.itemProcessor(new compute.Pass(s, "Pass State"));
+
+      return map;
+    });
+
+    expect(() => Testing.synth(stack, true)).toThrow(
+      /The `jsonataMaxConcurrency` property must be a valid JSONata expression/,
+    );
+  });
+
+  test("fails in synthesis when maxConcurrency and jsonataMaxConcurrency are both defined", () => {
+    const stack = createStackWithMap((s) => {
+      const map = new compute.Map(s, "Map State", {
+        maxConcurrency: 10,
+        jsonataMaxConcurrency: "{% $states.input.maxConcurrency %}",
+        itemsPath: compute.JsonPath.stringAt("$.inputForMap"),
+      });
+      map.itemProcessor(new compute.Pass(s, "Pass State"));
+
+      return map;
+    });
+
+    expect(() => Testing.synth(stack, true)).toThrow(
+      /Provide either `maxConcurrency` or `jsonataMaxConcurrency`, but not both/,
+    );
+  });
+
+  test("fails in synthesis when maxConcurrencyPath and jsonataMaxConcurrency are both defined", () => {
+    const stack = createStackWithMap((s) => {
+      const map = new compute.Map(s, "Map State", {
+        maxConcurrencyPath: compute.JsonPath.stringAt("$.maxConcurrencyPath"),
+        jsonataMaxConcurrency: "{% $states.input.maxConcurrency %}",
+        itemsPath: compute.JsonPath.stringAt("$.inputForMap"),
+      });
+      map.itemProcessor(new compute.Pass(s, "Pass State"));
+
+      return map;
+    });
+
+    expect(() => Testing.synth(stack, true)).toThrow(
+      /Provide either `maxConcurrencyPath` or `jsonataMaxConcurrency`, but not both/,
+    );
+  });
+
+  test("items from JSON array", () => {
+    // GIVEN
+    const jsonArray = [1, "{% $two %}", 3];
+
+    // WHEN
+    const items = compute.ProvideItems.jsonArray(jsonArray);
+
+    // THEN
+    expect(items).toEqual({
+      items: [1, "{% $two %}", 3],
+    });
+  });
+
+  test("items from JSONata expression", () => {
+    // GIVEN
+    const jsonataExpression = "{% $items %}";
+
+    // WHEN
+    const items = compute.ProvideItems.jsonata(jsonataExpression);
+
+    // THEN
+    expect(items).toEqual({
+      items: "{% $items %}",
+    });
   });
 });
 

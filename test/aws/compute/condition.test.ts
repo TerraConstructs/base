@@ -7,6 +7,9 @@ describe("Condition Variables", () => {
     test("Condition variables can start with $.", () => {
       expect(() => compute.Condition.stringEquals("$.a", "b")).not.toThrow();
     }),
+    test("Condition variables can start with $", () => {
+      expect(() => compute.Condition.stringEquals("$var", "v")).not.toThrow();
+    }),
     test("Condition variables can start with $[", () => {
       expect(() => compute.Condition.stringEquals("$[0]", "a")).not.toThrow();
     }),
@@ -266,6 +269,33 @@ describe("Condition Variables", () => {
         [
           compute.Condition.stringMatches("$.a", "foo"),
           { Variable: "$.a", StringMatches: "foo" },
+        ],
+      ];
+
+      for (const [cond, expected] of cases) {
+        assertRendersTo(cond, expected);
+      }
+    }),
+    test("JSONata condition must start with {% and end with %}", () => {
+      expect(() => compute.Condition.jsonata("true")).toThrow();
+      expect(() => compute.Condition.jsonata("{% true")).toThrow();
+      expect(() => compute.Condition.jsonata("true %}")).toThrow();
+      expect(() => compute.Condition.jsonata("{% true %}")).not.toThrow();
+    }),
+    test("JSONata conditions as is render", () => {
+      const cases: Array<[compute.Condition, object]> = [
+        [compute.Condition.jsonata("{% true %}"), { Condition: "{% true %}" }],
+        [
+          compute.Condition.jsonata("{% $isJsonata %}"),
+          { Condition: "{% $isJsonata %}" },
+        ],
+        [
+          compute.Condition.jsonata("{% $foo = 1 %}"),
+          { Condition: "{% $foo = 1 %}" },
+        ],
+        [
+          compute.Condition.jsonata("{% $type = 'local' %}"),
+          { Condition: "{% $type = 'local' %}" },
         ],
       ];
 

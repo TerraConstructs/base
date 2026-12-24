@@ -2,6 +2,8 @@ import { Construct } from "constructs";
 import * as compute from "../../";
 import * as iam from "../../../iam";
 import * as notify from "../../../notify";
+import { isValidJsonataExpression } from "../../private/jsonata";
+import { _getActualQueryLanguage } from "../../private/query-language";
 import { integrationResourceArn } from "../private/task-utils";
 
 /**
@@ -54,10 +56,7 @@ interface TaskParameters {
   };
 }
 
-/**
- * Properties for calling an external HTTP endpoint with HttpInvoke.
- */
-export interface HttpInvokeProps extends compute.TaskStateBaseProps {
+interface HttpInvokeOptions {
   /**
    * Permissions are granted to call all resources under this path.
    *
@@ -118,9 +117,55 @@ export interface HttpInvokeProps extends compute.TaskStateBaseProps {
 }
 
 /**
+ * Properties for calling an external HTTP endpoint with HttpInvoke using JSONPath.
+ */
+export interface HttpInvokeJsonPathProps
+  extends compute.TaskStateJsonPathBaseProps,
+    HttpInvokeOptions {}
+
+/**
+ * Properties for calling an external HTTP endpoint with HttpInvoke using JSONata.
+ */
+export interface HttpInvokeJsonataProps
+  extends compute.TaskStateJsonataBaseProps,
+    HttpInvokeOptions {}
+
+/**
+ * Properties for calling an external HTTP endpoint with HttpInvoke.
+ */
+export interface HttpInvokeProps
+  extends compute.TaskStateBaseProps,
+    HttpInvokeOptions {}
+
+/**
  * A Step Functions Task to call a public third-party API.
  */
 export class HttpInvoke extends compute.TaskStateBase {
+  /**
+   * A Step Functions Task to call a public third-party API using JSONPath.
+   */
+  public static jsonPath(
+    scope: Construct,
+    id: string,
+    props: HttpInvokeJsonPathProps,
+  ) {
+    return new HttpInvoke(scope, id, props);
+  }
+
+  /**
+   * A Step Functions Task to call a public third-party API using JSONata.
+   */
+  public static jsonata(
+    scope: Construct,
+    id: string,
+    props: HttpInvokeJsonataProps,
+  ) {
+    return new HttpInvoke(scope, id, {
+      ...props,
+      queryLanguage: compute.QueryLanguage.JSONATA,
+    });
+  }
+
   // protected readonly taskMetrics?: compute.TaskMetricsConfig;
   protected readonly taskPolicies?: iam.PolicyStatement[];
 
@@ -139,10 +184,17 @@ export class HttpInvoke extends compute.TaskStateBase {
    *
    * @internal
    */
-  protected _renderTask(): any {
+  protected _renderTask(topLevelQueryLanguage?: compute.QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.props.queryLanguage,
+    );
     return {
       Resource: integrationResourceArn(this, "http", "invoke"),
-      Parameters: compute.FieldUtils.renderObject(this.buildTaskParameters()),
+      ...this._renderParametersOrArguments(
+        this.buildTaskParameters(),
+        queryLanguage,
+      ),
     };
   }
 
@@ -166,7 +218,9 @@ export class HttpInvoke extends compute.TaskStateBase {
           {
             test: "StringLike",
             variable: "states:HTTPEndpoint",
-            values: [`${this.props.apiRoot}*`],
+            values: [
+              `${isValidJsonataExpression(this.props.apiRoot) ? "" : this.props.apiRoot}*`,
+            ],
           },
         ],
       }),
@@ -174,8 +228,17 @@ export class HttpInvoke extends compute.TaskStateBase {
   }
 
   private buildTaskParameters() {
+    const unJsonata = (v: string) =>
+      v.replace(/^{%/, "").replace(/%}$/, "").trim();
+    const useJsonata = this.queryLanguage === compute.QueryLanguage.JSONATA;
+    const getStringValue = (v: string) =>
+      useJsonata && !isValidJsonataExpression(v) ? `'${v}'` : unJsonata(v);
+    const apiEndpoint = useJsonata
+      ? `{% ${getStringValue(this.props.apiRoot)} & '/' & ${getStringValue(this.props.apiEndpoint.value)} %}`
+      : `${this.props.apiRoot}/${this.props.apiEndpoint.value}`;
+
     const parameters: TaskParameters = {
-      ApiEndpoint: `${this.props.apiRoot}/${this.props.apiEndpoint.value}`,
+      ApiEndpoint: apiEndpoint,
       Authentication: {
         ConnectionArn: this.props.connection.connectionArn,
       },

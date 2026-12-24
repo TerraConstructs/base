@@ -4,6 +4,7 @@ import { ArnFormat } from "../../../arn";
 import { AwsStack } from "../../../aws-stack";
 import * as iam from "../../../iam";
 import * as notify from "../../../notify";
+import { _getActualQueryLanguage } from "../../private/query-language";
 import {
   integrationResourceArn,
   validatePatternSupported,
@@ -52,10 +53,7 @@ export interface EventBridgePutEventsEntry {
   readonly source: string;
 }
 
-/**
- * Properties for sending events with PutEvents
- */
-export interface EventBridgePutEventsProps extends compute.TaskStateBaseProps {
+interface EventBridgePutEventsOptions {
   /**
    * The entries that will be sent. Minimum number of entries is 1 and maximum is 10,
    * unless [PutEvents API limit](https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_PutEvents.html#API_PutEvents_RequestSyntax) has changed.
@@ -64,9 +62,55 @@ export interface EventBridgePutEventsProps extends compute.TaskStateBaseProps {
 }
 
 /**
+ * Properties for sending events with PutEvents using JSONPath
+ */
+export interface EventBridgePutEventsJsonPathProps
+  extends compute.TaskStateJsonPathBaseProps,
+    EventBridgePutEventsOptions {}
+
+/**
+ * Properties for sending events with PutEvents using JSONata
+ */
+export interface EventBridgePutEventsJsonataProps
+  extends compute.TaskStateJsonataBaseProps,
+    EventBridgePutEventsOptions {}
+
+/**
+ * Properties for sending events with PutEvents
+ */
+export interface EventBridgePutEventsProps
+  extends compute.TaskStateBaseProps,
+    EventBridgePutEventsOptions {}
+
+/**
  * A StepFunctions Task to send events to an EventBridge event bus
  */
 export class EventBridgePutEvents extends compute.TaskStateBase {
+  /**
+   * A StepFunctions Task using JSONPath to send events to an EventBridge event bus
+   */
+  public static jsonPath(
+    scope: Construct,
+    id: string,
+    props: EventBridgePutEventsJsonPathProps,
+  ) {
+    return new EventBridgePutEvents(scope, id, props);
+  }
+
+  /**
+   * A StepFunctions Task using JSONata to send events to an EventBridge event bus
+   */
+  public static jsonata(
+    scope: Construct,
+    id: string,
+    props: EventBridgePutEventsJsonataProps,
+  ) {
+    return new EventBridgePutEvents(scope, id, {
+      ...props,
+      queryLanguage: compute.QueryLanguage.JSONATA,
+    });
+  }
+
   private static readonly SUPPORTED_INTEGRATION_PATTERNS: compute.IntegrationPattern[] =
     [
       compute.IntegrationPattern.REQUEST_RESPONSE,
@@ -142,7 +186,11 @@ export class EventBridgePutEvents extends compute.TaskStateBase {
    * Provides the EventBridge put events service integration task configuration
    * @internal
    */
-  protected _renderTask(): any {
+  protected _renderTask(topLevelQueryLanguage?: compute.QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.props.queryLanguage,
+    );
     return {
       Resource: integrationResourceArn(
         this,
@@ -150,9 +198,12 @@ export class EventBridgePutEvents extends compute.TaskStateBase {
         "putEvents",
         this.integrationPattern,
       ),
-      Parameters: compute.FieldUtils.renderObject({
-        Entries: this.renderEntries(),
-      }),
+      ...this._renderParametersOrArguments(
+        {
+          Entries: this.renderEntries(),
+        },
+        queryLanguage,
+      ),
     };
   }
 

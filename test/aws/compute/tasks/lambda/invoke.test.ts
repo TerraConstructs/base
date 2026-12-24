@@ -71,6 +71,86 @@ describe("LambdaInvoke", () => {
     });
   });
 
+  test("default settings - using JSONata", () => {
+    // WHEN
+    const task = LambdaInvoke.jsonata(stack, "Task", {
+      lambdaFunction,
+    });
+
+    // THEN
+    expect(stack.resolve(task.toStateJson())).toEqual({
+      End: true,
+      Type: "Task",
+      QueryLanguage: "JSONata",
+      Resource:
+        "arn:${data.aws_partition.Partitition.partition}:states:::lambda:invoke",
+      Arguments: {
+        FunctionName: "${aws_lambda_function.Fn_9270CBC0.arn}",
+        Payload: "{% $states.input %}",
+      },
+      Retry: [
+        {
+          ErrorEquals: [
+            "Lambda.ClientExecutionTimeoutException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+          ],
+          IntervalSeconds: 2,
+          MaxAttempts: 6,
+          BackoffRate: 2,
+        },
+      ],
+    });
+  });
+
+  test("default settings - JSONata set on the state machine", () => {
+    // WHEN
+    const task = new LambdaInvoke(stack, "Task", {
+      lambdaFunction,
+      retryOnServiceExceptions: false,
+    });
+
+    // THEN
+    expect(
+      stack.resolve(task.toStateJson(compute.QueryLanguage.JSONATA)),
+    ).toEqual({
+      End: true,
+      Type: "Task",
+      Resource:
+        "arn:${data.aws_partition.Partitition.partition}:states:::lambda:invoke",
+      Arguments: {
+        FunctionName: "${aws_lambda_function.Fn_9270CBC0.arn}",
+        Payload: "{% $states.input %}",
+      },
+    });
+  });
+
+  test("payloadResponseOnly, outputs and assign - using JSONata", () => {
+    // WHEN
+    const task = LambdaInvoke.jsonata(stack, "Task", {
+      lambdaFunction,
+      payloadResponseOnly: true,
+      payload: compute.TaskInput.fromObject({
+        foo: "{% $states.input.bar %}",
+      }),
+      outputs: { status: "{% $states.result.status %}" },
+      assign: { status: "{% $states.result.status %}" },
+      retryOnServiceExceptions: false,
+    });
+
+    // THEN
+    expect(stack.resolve(task.toStateJson())).toEqual({
+      End: true,
+      Type: "Task",
+      QueryLanguage: "JSONata",
+      Resource: "${aws_lambda_function.Fn_9270CBC0.arn}",
+      Arguments: { foo: "{% $states.input.bar %}" },
+      Output: { status: "{% $states.result.status %}" },
+      Assign: { status: "{% $states.result.status %}" },
+    });
+  });
+
   test("optional settings", () => {
     // WHEN
     const task = new LambdaInvoke(stack, "Task", {

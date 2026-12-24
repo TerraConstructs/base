@@ -11,7 +11,13 @@ import {
   IStepFunctionsTask,
   StepFunctionsTaskConfig,
 } from "../step-functions-task";
-import { CatchProps, IChainable, INextable, RetryProps } from "../types";
+import {
+  CatchProps,
+  IChainable,
+  INextable,
+  QueryLanguage,
+  RetryProps,
+} from "../types";
 
 // TODO: replace by service integration specific classes (i.e. LambdaInvoke, SnsPublish)
 // https://github.com/aws/aws-cdk/blob/v2.160.0/packages/aws-cdk-lib/aws-stepfunctions-tasks/README.md
@@ -169,7 +175,7 @@ export class Task extends State implements INextable {
   /**
    * Return the Amazon States Language object for this state
    */
-  public toStateJson(): object {
+  public toStateJson(_?: QueryLanguage): object {
     return {
       ...this.renderNextEnd(),
       ...this.renderRetryCatch(),

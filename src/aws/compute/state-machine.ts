@@ -8,9 +8,10 @@ import {
   AwsConstructProps,
 } from "../aws-construct";
 import { AwsStack } from "../aws-stack";
+import { escapeJsonataExpressions } from "./private/jsonata";
 import { StateGraph } from "./state-graph";
 // import { StatesMetrics } from "./stepfunctions-canned-metrics.generated";
-import { IChainable } from "./types";
+import { IChainable, QueryLanguage } from "./types";
 import { Duration } from "../../duration";
 import * as iam from "../iam";
 
@@ -59,6 +60,14 @@ export interface StateMachineProps extends AwsConstructProps {
    * @default - No comment
    */
   readonly comment?: string;
+  /**
+   * The name of the query language used by the state machine.
+   * If the state does not contain a `queryLanguage` field,
+   * then it will use the query language specified in this `queryLanguage` field.
+   *
+   * @default - JSON_PATH
+   */
+  readonly queryLanguage?: QueryLanguage;
   /**
    * Type of the state machine
    *
@@ -333,6 +342,29 @@ abstract class StateMachineBase
 
 /**
  * Define a StepFunctions State Machine
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * declare const fn: aws.compute.LambdaFunction;
+ * const invoke = aws.compute.tasks.LambdaInvoke.jsonata(stack, "Invoke", {
+ *   lambdaFunction: fn,
+ *   payload: aws.compute.TaskInput.fromObject({ id: "{% $states.input.id %}" }),
+ *   outputs: { status: "{% $states.result.Payload.status %}" },
+ * });
+ * const succeeded = aws.compute.Choice.jsonata(stack, "Succeeded?")
+ *   .when(
+ *     aws.compute.Condition.jsonata("{% $states.input.status = 'OK' %}"),
+ *     aws.compute.Pass.jsonata(stack, "Done"),
+ *   )
+ *   .otherwise(aws.compute.Fail.jsonata(stack, "Failed"));
+ *
+ * new aws.compute.StateMachine(stack, "StateMachine", {
+ *   queryLanguage: aws.compute.QueryLanguage.JSONATA,
+ *   definitionBody: aws.compute.DefinitionBody.fromChainable(
+ *     invoke.next(succeeded),
+ *   ),
+ * });
  */
 export class StateMachine extends StateMachineBase {
   /**
@@ -590,11 +622,12 @@ export class ChainDefinitionBody extends DefinitionBody {
     sfnProps: StateMachineProps,
     graph?: StateGraph,
   ): DefinitionConfig {
-    const graphJson = graph!.toGraphJson();
+    const graphJson = graph!.toGraphJson(sfnProps.queryLanguage);
     return {
       definition: AwsStack.ofAwsConstruct(scope).toJsonString({
-        ...graphJson,
+        ...escapeJsonataExpressions(graphJson),
         Comment: sfnProps.comment,
+        QueryLanguage: sfnProps.queryLanguage,
       }),
     };
   }

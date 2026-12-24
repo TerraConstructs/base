@@ -3,15 +3,13 @@ import * as compute from "../../";
 import { Duration } from "../../../../duration";
 import * as iam from "../../../iam";
 import * as notify from "../../../notify";
+import { _getActualQueryLanguage } from "../../private/query-language";
 import {
   integrationResourceArn,
   validatePatternSupported,
 } from "../private/task-utils";
 
-/**
- * Properties for sending a message to an SQS queue
- */
-export interface SqsSendMessageProps extends compute.TaskStateBaseProps {
+interface SqsSendMessageOptions {
   /**
    * The SQS queue that messages will be sent to
    */
@@ -53,10 +51,55 @@ export interface SqsSendMessageProps extends compute.TaskStateBaseProps {
 }
 
 /**
+ * Properties for sending a message to an SQS queue using JSONPath
+ */
+export interface SqsSendMessageJsonPathProps
+  extends compute.TaskStateJsonPathBaseProps,
+    SqsSendMessageOptions {}
+
+/**
+ * Properties for sending a message to an SQS queue using JSONata
+ */
+export interface SqsSendMessageJsonataProps
+  extends compute.TaskStateJsonataBaseProps,
+    SqsSendMessageOptions {}
+
+/**
+ * Properties for sending a message to an SQS queue
+ */
+export interface SqsSendMessageProps
+  extends compute.TaskStateBaseProps,
+    SqsSendMessageOptions {}
+
+/**
  * A StepFunctions Task to send messages to SQS queue.
- *
  */
 export class SqsSendMessage extends compute.TaskStateBase {
+  /**
+   * A StepFunctions Task to send messages to SQS queue using JSONPath.
+   */
+  public static jsonPath(
+    scope: Construct,
+    id: string,
+    props: SqsSendMessageJsonPathProps,
+  ) {
+    return new SqsSendMessage(scope, id, props);
+  }
+
+  /**
+   * A StepFunctions Task to send messages to SQS queue using JSONata.
+   */
+  public static jsonata(
+    scope: Construct,
+    id: string,
+    props: SqsSendMessageJsonataProps,
+  ) {
+    return new SqsSendMessage(scope, id, {
+      ...props,
+      queryLanguage: compute.QueryLanguage.JSONATA,
+    });
+  }
+
   private static readonly SUPPORTED_INTEGRATION_PATTERNS: compute.IntegrationPattern[] =
     [
       compute.IntegrationPattern.REQUEST_RESPONSE,
@@ -118,7 +161,11 @@ export class SqsSendMessage extends compute.TaskStateBase {
   /**
    * @internal
    */
-  protected _renderTask(): any {
+  protected _renderTask(topLevelQueryLanguage?: compute.QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.props.queryLanguage,
+    );
     return {
       Resource: integrationResourceArn(
         this,
@@ -126,13 +173,16 @@ export class SqsSendMessage extends compute.TaskStateBase {
         "sendMessage",
         this.integrationPattern,
       ),
-      Parameters: compute.FieldUtils.renderObject({
-        QueueUrl: this.props.queue.queueUrl,
-        MessageBody: this.props.messageBody.value,
-        DelaySeconds: this.props.delay?.toSeconds(),
-        MessageDeduplicationId: this.props.messageDeduplicationId,
-        MessageGroupId: this.props.messageGroupId,
-      }),
+      ...this._renderParametersOrArguments(
+        {
+          QueueUrl: this.props.queue.queueUrl,
+          MessageBody: this.props.messageBody.value,
+          DelaySeconds: this.props.delay?.toSeconds(),
+          MessageDeduplicationId: this.props.messageDeduplicationId,
+          MessageGroupId: this.props.messageGroupId,
+        },
+        queryLanguage,
+      ),
     };
   }
 }

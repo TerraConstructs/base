@@ -45,3 +45,46 @@ test("Activity can be used in a Task", () => {
   //   },
   // );
 });
+
+test("Activity can be used in a Task - using JSONata", () => {
+  // GIVEN
+  const stack = new AwsStack(Testing.app());
+  const activity = new compute.Activity(stack, "Activity");
+
+  // WHEN
+  const task = StepFunctionsInvokeActivity.jsonata(stack, "Task", {
+    activity,
+    arguments: { foo: "{% $states.input.bar %}" },
+    outputs: "{% $states.result %}",
+  });
+
+  // THEN
+  expect(stack.resolve(task.toStateJson())).toEqual({
+    Type: "Task",
+    QueryLanguage: "JSONata",
+    Resource: "${aws_sfn_activity.Activity_04690B0A.id}",
+    End: true,
+    Arguments: { foo: "{% $states.input.bar %}" },
+    Output: "{% $states.result %}",
+  });
+});
+
+test("Activity parameters are rendered - using JSONPath", () => {
+  // GIVEN
+  const stack = new AwsStack(Testing.app());
+  const activity = new compute.Activity(stack, "Activity");
+
+  // WHEN
+  const task = StepFunctionsInvokeActivity.jsonPath(stack, "Task", {
+    activity,
+    parameters: { foo: compute.JsonPath.stringAt("$.bar") },
+  });
+
+  // THEN
+  expect(stack.resolve(task.toStateJson())).toEqual({
+    Type: "Task",
+    Resource: "${aws_sfn_activity.Activity_04690B0A.id}",
+    End: true,
+    Parameters: { "foo.$": "$.bar" },
+  });
+});

@@ -2,17 +2,24 @@ import { Testing } from "cdktn";
 import { TerraformConstructor } from "cdktn/lib/testing/matchers";
 import { AwsStack } from "../../../../src/aws/aws-stack";
 import { StateGraph } from "../../../../src/aws/compute/state-graph";
-import { IChainable } from "../../../../src/aws/compute/types";
+import { IChainable, QueryLanguage } from "../../../../src/aws/compute/types";
 
 /**
  * Renders a state machine definition
  *
  * @param stack AwsStack for the state machine
  * @param definition state machine definition
+ * @param queryLanguage top-level query language of the state machine
  */
-export function render(stack: AwsStack, definition: IChainable) {
+export function render(
+  stack: AwsStack,
+  definition: IChainable,
+  queryLanguage?: QueryLanguage,
+) {
   return stack.resolve(
-    new StateGraph(definition.startState, "Test Graph").toGraphJson(),
+    new StateGraph(definition.startState, "Test Graph").toGraphJson(
+      queryLanguage,
+    ),
   );
 }
 

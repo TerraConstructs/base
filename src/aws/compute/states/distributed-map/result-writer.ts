@@ -2,6 +2,7 @@ import { Arn, ArnFormat } from "../../..";
 import * as iam from "../../../iam";
 import { IBucket } from "../../../storage";
 import { FieldUtils } from "../../fields";
+import { QueryLanguage } from "../../types";
 
 /**
  * Interface for Result Writer configuration properties
@@ -44,7 +45,11 @@ export class ResultWriter {
   /**
    * Render ResultWriter in ASL JSON format
    */
-  public render(): any {
+  public render(queryLanguage?: QueryLanguage): any {
+    const argumentOrParameter = {
+      Bucket: this.bucket.bucketName,
+      ...(this.prefix && { Prefix: this.prefix }),
+    };
     const resource = Arn.format({
       region: "",
       account: "",
@@ -56,10 +61,13 @@ export class ResultWriter {
     });
     return FieldUtils.renderObject({
       Resource: resource,
-      Parameters: {
-        Bucket: this.bucket.bucketName,
-        ...(this.prefix && { Prefix: this.prefix }),
-      },
+      ...(queryLanguage === QueryLanguage.JSONATA
+        ? {
+            Arguments: argumentOrParameter,
+          }
+        : {
+            Parameters: argumentOrParameter,
+          }),
     });
   }
 

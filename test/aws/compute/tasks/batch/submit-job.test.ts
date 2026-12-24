@@ -163,8 +163,59 @@ describe("BatchSubmitJob", () => {
     });
   });
 
-  // 'Task with all the parameters - using JSONata' DROPPED - JSONata not ported (base
-  // compute.TaskStateBase has no query-language support).
+  test("Task with all the parameters - using JSONata", () => {
+    // WHEN
+    const task = BatchSubmitJob.jsonata(stack, "Task", {
+      jobDefinitionArn: batchJobDefinition.jobDefinitionArn,
+      jobName: "JobName",
+      jobQueueArn: batchJobQueue.jobQueueArn,
+      arraySize: 15,
+      containerOverrides: {
+        command: ["sudo", "rm"],
+        environment: { key: "value" },
+        instanceType: new compute.InstanceType("MULTI"),
+        memory: Size.mebibytes(1024),
+        gpuCount: 1,
+        vcpus: 10,
+      },
+      dependsOn: [{ jobId: "1234", type: "some_type" }],
+      payload: compute.TaskInput.fromObject({
+        foo: "{% $states.input.bar %}",
+      }),
+      attempts: 3,
+      taskTimeout: compute.Timeout.duration(Duration.seconds(60)),
+      integrationPattern: compute.IntegrationPattern.REQUEST_RESPONSE,
+    });
+
+    // THEN
+    expect(stack.resolve(task.toStateJson())).toEqual({
+      Type: "Task",
+      QueryLanguage: "JSONata",
+      Resource:
+        "arn:${data.aws_partition.Partitition.partition}:states:::batch:submitJob",
+      End: true,
+      Arguments: {
+        JobDefinition: stack.resolve(batchJobDefinition.jobDefinitionArn),
+        JobName: "JobName",
+        JobQueue: stack.resolve(batchJobQueue.jobQueueArn),
+        ArrayProperties: { Size: 15 },
+        ContainerOverrides: {
+          Command: ["sudo", "rm"],
+          Environment: [{ Name: "key", Value: "value" }],
+          InstanceType: "MULTI",
+          ResourceRequirements: [
+            { Type: "GPU", Value: "1" },
+            { Type: "MEMORY", Value: "1024" },
+            { Type: "VCPU", Value: "10" },
+          ],
+        },
+        DependsOn: [{ JobId: "1234", Type: "some_type" }],
+        Parameters: { foo: "{% $states.input.bar %}" },
+        RetryStrategy: { Attempts: 3 },
+        Timeout: { AttemptDurationSeconds: 60 },
+      },
+    });
+  });
 
   test("supports tokens", () => {
     // WHEN
@@ -483,10 +534,48 @@ describe("BatchSubmitJob", () => {
     );
   });
 
-  test("supports passing jobQueueArn as JsonPath", () => {
-    // upstream title: 'supports passing jobQueueArn as JsonPath or JSONata' - the
-    // JSONata half is dropped along with the rest of the JSONata surface.
+  test("supports passing jobQueueArn as JSONata", () => {
+    // WHEN
+    const task = BatchSubmitJob.jsonata(stack, "Task", {
+      jobDefinitionArn: batchJobDefinition.jobDefinitionArn,
+      jobQueueArn: "{% $states.input.jobQueueArn %}",
+      jobName: "{% $states.input.jobName %}",
+    });
 
+    new compute.StateMachine(stack, "ParentStateMachine", {
+      definitionBody: compute.DefinitionBody.fromChainable(task),
+    });
+
+    // THEN
+    expect(stack.resolve(task.toStateJson())).toEqual({
+      Type: "Task",
+      QueryLanguage: "JSONata",
+      Resource:
+        "arn:${data.aws_partition.Partitition.partition}:states:::batch:submitJob.sync",
+      End: true,
+      Arguments: {
+        JobDefinition: stack.resolve(batchJobDefinition.jobDefinitionArn),
+        JobName: "{% $states.input.jobName %}",
+        JobQueue: "{% $states.input.jobQueueArn %}",
+      },
+    });
+
+    const template = new Template(stack);
+    template.expect.toHaveDataSourceWithProperties(
+      dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+      {
+        statement: expect.arrayContaining([
+          {
+            actions: ["batch:SubmitJob"],
+            effect: "Allow",
+            resources: ["*"],
+          },
+        ]),
+      },
+    );
+  });
+
+  test("supports passing jobQueueArn as JsonPath", () => {
     // WHEN
     const task = new BatchSubmitJob(stack, "Task", {
       jobDefinitionArn: batchJobDefinition.jobDefinitionArn,

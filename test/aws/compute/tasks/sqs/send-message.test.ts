@@ -50,6 +50,27 @@ describe("SqsSendMessage", () => {
     });
   });
 
+  test("default settings - using JSONata", () => {
+    // WHEN
+    const task = SqsSendMessage.jsonata(stack, "SendMessage", {
+      queue,
+      messageBody: compute.TaskInput.fromText("a simple message"),
+    });
+
+    // THEN
+    expect(stack.resolve(task.toStateJson())).toEqual({
+      Type: "Task",
+      QueryLanguage: "JSONata",
+      Resource:
+        "arn:${data.aws_partition.Partitition.partition}:states:::sqs:sendMessage",
+      End: true,
+      Arguments: {
+        QueueUrl: "${aws_sqs_queue.Queue_4A7E3555.url}",
+        MessageBody: "a simple message",
+      },
+    });
+  });
+
   test("send message with deduplication and delay", () => {
     // WHEN
     const task = new SqsSendMessage(stack, "Send", {

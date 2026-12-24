@@ -103,6 +103,41 @@ describe("Put Events", () => {
     });
   });
 
+  test("provided detail as object - using JSONata", () => {
+    // WHEN
+    const task = EventBridgePutEvents.jsonata(stack, "PutEvents", {
+      entries: [
+        {
+          detail: compute.TaskInput.fromObject({
+            Message: "MyDetailMessage",
+          }),
+          detailType: "MyDetailType",
+          source: "my.source",
+        },
+      ],
+    });
+
+    // THEN
+    expect(stack.resolve(task.toStateJson())).toEqual({
+      Type: "Task",
+      QueryLanguage: "JSONata",
+      Resource:
+        "arn:${data.aws_partition.Partitition.partition}:states:::events:putEvents",
+      End: true,
+      Arguments: {
+        Entries: [
+          {
+            Detail: {
+              Message: "MyDetailMessage",
+            },
+            DetailType: "MyDetailType",
+            Source: "my.source",
+          },
+        ],
+      },
+    });
+  });
+
   test("wait for task token", () => {
     // WHEN
     const task = new EventBridgePutEvents(stack, "PutEvents", {

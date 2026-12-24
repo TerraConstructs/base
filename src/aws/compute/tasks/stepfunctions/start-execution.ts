@@ -3,16 +3,13 @@ import * as compute from "../../";
 import { ArnFormat } from "../../../arn";
 import { AwsStack } from "../../../aws-stack";
 import * as iam from "../../../iam";
+import { _getActualQueryLanguage } from "../../private/query-language";
 import {
   integrationResourceArn,
   validatePatternSupported,
 } from "../private/task-utils";
 
-/**
- * Properties for StartExecution
- */
-export interface StepFunctionsStartExecutionProps
-  extends compute.TaskStateBaseProps {
+interface StepFunctionsStartExecutionOptions {
   /**
    * The Step Functions state machine to start the execution on.
    */
@@ -50,11 +47,61 @@ export interface StepFunctionsStartExecutionProps
 }
 
 /**
+ * Properties for StartExecution using JSONPath
+ */
+export interface StepFunctionsStartExecutionJsonPathProps
+  extends compute.TaskStateJsonPathBaseProps,
+    StepFunctionsStartExecutionOptions {}
+
+/**
+ * Properties for StartExecution using JSONata
+ */
+export interface StepFunctionsStartExecutionJsonataProps
+  extends compute.TaskStateJsonataBaseProps,
+    StepFunctionsStartExecutionOptions {}
+
+/**
+ * Properties for StartExecution
+ */
+export interface StepFunctionsStartExecutionProps
+  extends compute.TaskStateBaseProps,
+    StepFunctionsStartExecutionOptions {}
+
+/**
  * A Step Functions Task to call StartExecution on another state machine.
  *
  * It supports three service integration patterns: REQUEST_RESPONSE, RUN_JOB, and WAIT_FOR_TASK_TOKEN.
  */
 export class StepFunctionsStartExecution extends compute.TaskStateBase {
+  /**
+   * A Step Functions Task using JSONPath to call StartExecution on another state machine.
+   *
+   * It supports three service integration patterns: REQUEST_RESPONSE, RUN_JOB, and WAIT_FOR_TASK_TOKEN.
+   */
+  public static jsonPath(
+    scope: Construct,
+    id: string,
+    props: StepFunctionsStartExecutionJsonPathProps,
+  ) {
+    return new StepFunctionsStartExecution(scope, id, props);
+  }
+
+  /**
+   * A Step Functions Task using JSONata to call StartExecution on another state machine.
+   *
+   * It supports three service integration patterns: REQUEST_RESPONSE, RUN_JOB, and WAIT_FOR_TASK_TOKEN.
+   */
+  public static jsonata(
+    scope: Construct,
+    id: string,
+    props: StepFunctionsStartExecutionJsonataProps,
+  ) {
+    return new StepFunctionsStartExecution(scope, id, {
+      ...props,
+      queryLanguage: compute.QueryLanguage.JSONATA,
+    });
+  }
+
   private static readonly SUPPORTED_INTEGRATION_PATTERNS = [
     compute.IntegrationPattern.REQUEST_RESPONSE,
     compute.IntegrationPattern.RUN_JOB,
@@ -106,7 +153,11 @@ export class StepFunctionsStartExecution extends compute.TaskStateBase {
   /**
    * @internal
    */
-  protected _renderTask(): any {
+  protected _renderTask(topLevelQueryLanguage?: compute.QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.props.queryLanguage,
+    );
     // suffix of ':2' indicates that the output of the nested state machine should be JSON
     // suffix is only applicable when waiting for a nested state machine to complete (RUN_JOB)
     // https://docs.aws.amazon.com/step-functions/latest/dg/connect-stepfunctions.html
@@ -118,7 +169,9 @@ export class StepFunctionsStartExecution extends compute.TaskStateBase {
     if (this.props.associateWithParent) {
       const associateWithParentEntry = {
         AWS_STEP_FUNCTIONS_STARTED_BY_EXECUTION_ID:
-          compute.JsonPath.stringAt("$$.Execution.Id"),
+          queryLanguage === compute.QueryLanguage.JSONATA
+            ? "{% $states.context.Execution.Id %}"
+            : compute.JsonPath.stringAt("$$.Execution.Id"),
       };
       input = this.props.input
         ? { ...this.props.input.value, ...associateWithParentEntry }
@@ -131,11 +184,14 @@ export class StepFunctionsStartExecution extends compute.TaskStateBase {
 
     return {
       Resource: `${integrationResourceArn(this, "states", "startExecution", this.integrationPattern)}${suffix}`,
-      Parameters: compute.FieldUtils.renderObject({
-        Input: input,
-        StateMachineArn: this.props.stateMachine.stateMachineArn,
-        Name: this.props.name,
-      }),
+      ...this._renderParametersOrArguments(
+        {
+          Input: input,
+          StateMachineArn: this.props.stateMachine.stateMachineArn,
+          Name: this.props.name,
+        },
+        queryLanguage,
+      ),
     };
   }
 

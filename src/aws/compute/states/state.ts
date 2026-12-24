@@ -4,6 +4,8 @@ import { Token } from "cdktn";
 import { IConstruct, Construct } from "constructs";
 import { Condition } from "../condition";
 import { FieldUtils } from "../fields";
+import { omitUndefined } from "../private/omit-undefined";
+import { _getActualQueryLanguage } from "../private/query-language";
 import { StateGraph } from "../state-graph";
 import {
   CatchProps,
@@ -12,13 +14,23 @@ import {
   INextable,
   ProcessorConfig,
   ProcessorMode,
+  QueryLanguage,
   RetryProps,
 } from "../types";
 
 /**
  * Properties shared by all states
  */
-export interface StateProps {
+export interface StateBaseProps {
+  /**
+   * The name of the query language used by the state.
+   * If the state does not contain a `queryLanguage` field,
+   * then it will use the query language specified in the top-level `queryLanguage` field.
+   *
+   * @default - JSONPath
+   */
+  readonly queryLanguage?: QueryLanguage;
+
   /**
    * Optional name for this state
    *
@@ -32,7 +44,12 @@ export interface StateProps {
    * @default No comment
    */
   readonly comment?: string;
+}
 
+/**
+ * Option properties for JSONPath state.
+ */
+export interface JsonPathCommonOptions {
   /**
    * JSONPath expression to select part of the state to be the input to this state.
    *
@@ -44,16 +61,6 @@ export interface StateProps {
   readonly inputPath?: string;
 
   /**
-   * Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input.
-   *
-   * @see
-   * https://docs.aws.amazon.com/step-functions/latest/dg/input-output-inputpath-params.html#input-output-parameters
-   *
-   * @default No parameters
-   */
-  readonly parameters?: { [name: string]: any };
-
-  /**
    * JSONPath expression to select part of the state to be the output to this state.
    *
    * May also be the special value JsonPath.DISCARD, which will cause the effective
@@ -62,7 +69,9 @@ export interface StateProps {
    * @default $
    */
   readonly outputPath?: string;
+}
 
+interface JsonPathStateOptions extends JsonPathCommonOptions {
   /**
    * JSONPath expression to indicate where to inject the state's output
    *
@@ -86,7 +95,92 @@ export interface StateProps {
    * @default - None
    */
   readonly resultSelector?: { [key: string]: any };
+
+  /**
+   * Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input.
+   *
+   * @see
+   * https://docs.aws.amazon.com/step-functions/latest/dg/input-output-inputpath-params.html#input-output-parameters
+   *
+   * @default No parameters
+   */
+  readonly parameters?: { [name: string]: any };
 }
+
+/**
+ * Option properties for JSONata state.
+ */
+export interface JsonataCommonOptions {
+  /**
+   * Used to specify and transform output from the state.
+   * When specified, the value overrides the state output default.
+   * The output field accepts any JSON value (object, array, string, number, boolean, null).
+   * Any string value, including those inside objects or arrays,
+   * will be evaluated as JSONata if surrounded by {% %} characters.
+   * Output also accepts a JSONata expression directly.
+   *
+   * @see https://docs.aws.amazon.com/step-functions/latest/dg/concepts-input-output-filtering.html
+   *
+   * @default - $states.result or $states.errorOutput
+   */
+  readonly outputs?: any;
+}
+
+/**
+ * Option properties for JSONata task state.
+ */
+export interface JsonataStateOptions extends JsonataCommonOptions {
+  /**
+   * Parameters pass a collection of key-value pairs, either static values or JSONata expressions that select from the input.
+   *
+   * @see
+   * https://docs.aws.amazon.com/step-functions/latest/dg/transforming-data.html
+   *
+   * @default - No arguments
+   */
+  readonly arguments?: any;
+}
+
+/**
+ * Option properties for state that can assign variables.
+ */
+export interface AssignableStateOptions {
+  /**
+   * Workflow variables to store in this step.
+   * Using workflow variables, you can store data in a step and retrieve that data in future steps.
+   *
+   * @see
+   * https://docs.aws.amazon.com/step-functions/latest/dg/workflow-variables.html
+   *
+   * @default - Not assign variables
+   */
+  readonly assign?: { [name: string]: any };
+}
+
+/**
+ * Properties shared by all states that use JSONPath
+ */
+export interface JsonPathStateProps
+  extends StateBaseProps,
+    JsonPathStateOptions,
+    AssignableStateOptions {}
+
+/**
+ * Properties shared by all states that use JSONata
+ */
+export interface JsonataStateProps
+  extends StateBaseProps,
+    JsonataStateOptions,
+    AssignableStateOptions {}
+
+/**
+ * Properties shared by all states
+ */
+export interface StateProps
+  extends StateBaseProps,
+    JsonPathStateOptions,
+    JsonataStateOptions,
+    AssignableStateOptions {}
 
 /**
  * Base class for all other state classes
@@ -190,6 +284,10 @@ export abstract class State extends Construct implements IChainable {
   protected readonly resultPath?: string;
   protected readonly resultSelector?: object;
   protected readonly branches: StateGraph[] = [];
+  protected readonly queryLanguage?: QueryLanguage;
+  protected readonly outputs?: object;
+  protected readonly arguments?: object;
+  protected readonly assign?: object;
   protected iteration?: StateGraph;
   protected processorMode?: ProcessorMode = ProcessorMode.INLINE;
   protected processor?: StateGraph;
@@ -226,12 +324,16 @@ export abstract class State extends Construct implements IChainable {
     this.startState = this;
 
     this.stateName = props.stateName;
+    this.queryLanguage = props.queryLanguage;
     this.comment = props.comment;
     this.inputPath = props.inputPath;
     this.parameters = props.parameters;
     this.outputPath = props.outputPath;
     this.resultPath = props.resultPath;
     this.resultSelector = props.resultSelector;
+    this.outputs = props.outputs;
+    this.arguments = props.arguments;
+    this.assign = props.assign;
 
     this.node.addValidation({ validate: () => this.validateState() });
   }
@@ -308,7 +410,9 @@ export abstract class State extends Construct implements IChainable {
   /**
    * Render the state as JSON
    */
-  public abstract toStateJson(): object;
+  public abstract toStateJson(
+    stateMachineQueryLanguage?: QueryLanguage,
+  ): object;
 
   /**
    * Add a retrier to the retry list of this state
@@ -335,6 +439,8 @@ export abstract class State extends Construct implements IChainable {
       props: {
         errors: props.errors ?? [Errors.ALL],
         resultPath: props.resultPath,
+        outputs: props.outputs,
+        assign: props.assign,
       },
     });
     handler.addIncoming(this);
@@ -432,21 +538,26 @@ export abstract class State extends Construct implements IChainable {
   /**
    * Render the choices in ASL JSON format
    */
-  protected renderChoices(): any {
+  protected renderChoices(topLevelQueryLanguage?: QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.queryLanguage,
+    );
     return {
-      Choices: renderList(this.choices, renderChoice),
+      Choices: renderList(this.choices, (x) => renderChoice(x, queryLanguage)),
       Default: this.defaultChoice?.stateId,
     };
   }
 
   /**
-   * Render InputPath/Parameters/OutputPath in ASL JSON format
+   * Render InputPath/Parameters/OutputPath/Arguments/Output in ASL JSON format
    */
   protected renderInputOutput(): any {
     return {
       InputPath: renderJsonPath(this.inputPath),
       Parameters: this.parameters,
       OutputPath: renderJsonPath(this.outputPath),
+      ...omitUndefined({ Arguments: this.arguments, Output: this.outputs }),
     };
   }
 
@@ -472,13 +583,19 @@ export abstract class State extends Construct implements IChainable {
   /**
    * Render error recovery options in ASL JSON format
    */
-  protected renderRetryCatch(): any {
+  protected renderRetryCatch(topLevelQueryLanguage?: QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.queryLanguage,
+    );
     return {
       Retry: renderList(this.retries, renderRetry, (a, b) =>
         compareErrors(a.errors, b.errors),
       ),
-      Catch: renderList(this.catches, renderCatch, (a, b) =>
-        compareErrors(a.props.errors, b.props.errors),
+      Catch: renderList(
+        this.catches,
+        (x) => renderCatch(x, queryLanguage),
+        (a, b) => compareErrors(a.props.errors, b.props.errors),
       ),
     };
   }
@@ -524,6 +641,45 @@ export abstract class State extends Construct implements IChainable {
         ExecutionType: executionType,
       },
     };
+  }
+
+  /**
+   * Render QueryLanguage in ASL JSON format if needed.
+   */
+  protected renderQueryLanguage(topLevelQueryLanguage?: QueryLanguage): any {
+    topLevelQueryLanguage = topLevelQueryLanguage ?? QueryLanguage.JSON_PATH;
+    if (
+      topLevelQueryLanguage === QueryLanguage.JSONATA &&
+      this.queryLanguage === QueryLanguage.JSON_PATH
+    ) {
+      throw new Error(
+        `'queryLanguage' can not be 'JSONPath' if set to 'JSONata' for whole state machine ${this.node.path}`,
+      );
+    }
+    const queryLanguage =
+      topLevelQueryLanguage === QueryLanguage.JSON_PATH &&
+      this.queryLanguage === QueryLanguage.JSONATA
+        ? QueryLanguage.JSONATA
+        : undefined;
+    return omitUndefined({
+      QueryLanguage: queryLanguage,
+    });
+  }
+
+  /**
+   * Render the assign in ASL JSON format
+   */
+  protected renderAssign(topLevelQueryLanguage?: QueryLanguage): any {
+    const queryLanguage = _getActualQueryLanguage(
+      topLevelQueryLanguage,
+      this.queryLanguage,
+    );
+    return omitUndefined({
+      Assign:
+        queryLanguage === QueryLanguage.JSON_PATH
+          ? FieldUtils.renderObject(this.assign)
+          : this.assign,
+    });
   }
 
   /**
@@ -595,21 +751,46 @@ interface ChoiceTransition extends ChoiceTransitionOptions {
 /**
  * Options for Choice Transition
  */
-export interface ChoiceTransitionOptions {
+export interface ChoiceTransitionOptions extends AssignableStateOptions {
   /**
    * An optional description for the choice transition
    *
    * @default No comment
    */
   readonly comment?: string;
+
+  /**
+   * This option for JSONata only. When you use JSONPath, then the state ignores this property.
+   * Used to specify and transform output from the state.
+   * When specified, the value overrides the state output default.
+   * The output field accepts any JSON value (object, array, string, number, boolean, null).
+   * Any string value, including those inside objects or arrays,
+   * will be evaluated as JSONata if surrounded by {% %} characters.
+   * Output also accepts a JSONata expression directly.
+   *
+   * @see https://docs.aws.amazon.com/step-functions/latest/dg/concepts-input-output-filtering.html
+   *
+   * @default - $states.result or $states.errorOutput
+   */
+  readonly outputs?: any;
 }
 
 /**
  * Render a choice transition
  */
-function renderChoice(c: ChoiceTransition) {
+function renderChoice(c: ChoiceTransition, queryLanguage: QueryLanguage) {
+  const optionsByLanguage =
+    queryLanguage === QueryLanguage.JSONATA
+      ? {
+          Output: c.outputs,
+          Assign: c.assign,
+        }
+      : {
+          Assign: FieldUtils.renderObject(c.assign),
+        };
   return {
     ...c.condition.renderCondition(),
+    ...omitUndefined(optionsByLanguage),
     Next: c.next.stateId,
     Comment: c.comment,
   };
@@ -647,8 +828,18 @@ function renderRetry(retry: RetryProps) {
 /**
  * Render a Catch object to ASL
  */
-function renderCatch(c: CatchTransition) {
+function renderCatch(c: CatchTransition, queryLanguage: QueryLanguage) {
+  const optionsByLanguage =
+    queryLanguage === QueryLanguage.JSONATA
+      ? {
+          Output: c.props.outputs,
+          Assign: c.props.assign,
+        }
+      : {
+          Assign: FieldUtils.renderObject(c.props.assign),
+        };
   return {
+    ...omitUndefined(optionsByLanguage),
     ErrorEquals: c.props.errors,
     ResultPath: renderJsonPath(c.props.resultPath),
     Next: c.next.stateId,

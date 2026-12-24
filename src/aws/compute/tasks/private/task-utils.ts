@@ -1,6 +1,7 @@
 import { Construct } from "constructs";
-import { IntegrationPattern } from "../../";
+import { IntegrationPattern, JsonPath } from "../../";
 import { AwsStack } from "../../../aws-stack";
+import { isValidJsonataExpression } from "../../private/jsonata";
 
 /**
  * Verifies that a validation pattern is supported for a service integration
@@ -45,4 +46,11 @@ export function integrationResourceArn(
     `arn:${AwsStack.ofAwsConstruct(scope).partition}:states:::${service}:${api}` +
     (integrationPattern ? resourceArnSuffix[integrationPattern] : "")
   );
+}
+
+/**
+ * Determines if the indicated string is an encoded JSON path or JSONata expression
+ */
+export function isJsonPathOrJsonataExpression(value: string) {
+  return JsonPath.isEncodedJsonPath(value) || isValidJsonataExpression(value);
 }

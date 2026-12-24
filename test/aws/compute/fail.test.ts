@@ -65,4 +65,26 @@ describe("Fail State", () => {
       },
     });
   });
+
+  test("Fail State using JSONata", () => {
+    // WHEN
+    const definition = compute.Fail.jsonata(stack, "JSONataFail", {
+      queryLanguage: compute.QueryLanguage.JSONATA,
+      cause: "{% $cause %}",
+      error: "{% $error %}",
+    });
+
+    // THEN
+    expect(render(stack, definition)).toStrictEqual({
+      StartAt: "JSONataFail",
+      States: {
+        JSONataFail: {
+          Type: "Fail",
+          QueryLanguage: "JSONata",
+          Cause: "{% $cause %}",
+          Error: "{% $error %}",
+        },
+      },
+    });
+  });
 });
