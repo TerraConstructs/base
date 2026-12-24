@@ -28,13 +28,30 @@ import type {
   BundleOptions,
 } from "../../../bundling";
 
-function readPackageManagerField(dir: string): string | undefined {
+/**
+ * TERRACONSTRUCTS DEVIATION: bundling runs outside the project, so pnpm cannot
+ * find the project's `packageManager` by walking up. Every nested install path
+ * must forward it (https://github.com/TerraConstructs/base/issues/199).
+ *
+ * Returns the `packageManager` declared next to the lock file, for pnpm only.
+ * Yarn Berry would also need the project's `.yarnrc.yml`: without it, it falls
+ * back to Plug'n'Play and the asset ships without `node_modules`.
+ */
+function forwardedPackageManager(depsLockFilePath: string): string | undefined {
+  if (path.basename(depsLockFilePath) !== LockFile.PNPM) {
+    return undefined;
+  }
   try {
-    const pkg = JSON.parse(
-      fs.readFileSync(path.join(dir, "package.json"), "utf8"),
+    const { packageManager } = JSON.parse(
+      fs.readFileSync(
+        path.join(path.dirname(depsLockFilePath), "package.json"),
+        "utf8",
+      ),
     );
-    return typeof pkg.packageManager === "string"
-      ? pkg.packageManager
+    // Corepack refuses to run pnpm under another tool's `packageManager`.
+    return typeof packageManager === "string" &&
+      packageManager.startsWith("pnpm@")
+      ? packageManager
       : undefined;
   } catch {
     return undefined;
@@ -457,16 +474,9 @@ export class Bundling implements IAssetBundler {
         this.relativeDepsLockFilePath ?? this.packageManager.lockFile,
       );
 
-      // The output dir lives outside the project, so the installer cannot find
-      // the project's `packageManager`; forward it from the lockfile's workspace root.
-      const declared = readPackageManagerField(
-        path.dirname(path.resolve(this.props.depsLockFilePath)),
+      const packageManager = forwardedPackageManager(
+        this.props.depsLockFilePath,
       );
-      // Corepack refuses to run one tool under another tool's `packageManager`.
-      const packageManager =
-        declared?.split("@")[0] === this.packageManager.installCommand[0]
-          ? declared
-          : undefined;
 
       const isPnpm = this.packageManager.lockFile === LockFile.PNPM;
       const isBun =

@@ -195,6 +195,13 @@ export interface BundlingOptions extends DockerRunOptions {
    * installed in a Lambda compatible environment only when bundling runs in
    * Docker.
    *
+   * Supported package managers are npm, pnpm and bun. For pnpm, the version
+   * pinned by the `packageManager` field of the `package.json` next to the lock
+   * file is used; a version pinned only through `devEngines` is not.
+   *
+   * Yarn Classic (v1) is deprecated. Yarn Berry (v2 and later) and Plug'n'Play
+   * are not supported.
+   *
    * @default - all modules are bundled
    */
   readonly nodeModules?: string[];
