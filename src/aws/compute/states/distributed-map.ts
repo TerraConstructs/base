@@ -4,7 +4,7 @@ import { Annotations } from "cdktn";
 import { Construct } from "constructs";
 import { ItemBatcher } from "./distributed-map/item-batcher";
 import { IItemReader } from "./distributed-map/item-reader";
-import { ResultWriter } from "./distributed-map/result-writer";
+import { ResultWriter, ResultWriterV2 } from "./distributed-map/result-writer";
 import {
   MapBase,
   MapBaseJsonataOptions,
@@ -81,9 +81,19 @@ interface DistributedMapBaseOptions extends MapBaseOptions {
   /**
    * Configuration for S3 location in which to save Map Run results
    *
+   * @deprecated Use {@link resultWriterV2}
    * @default - No resultWriter
    */
   readonly resultWriter?: ResultWriter;
+
+  /**
+   * Configuration for S3 location in which to save Map Run results
+   *
+   * Takes precedence over `resultWriter` if both are provided.
+   *
+   * @default - No resultWriterV2
+   */
+  readonly resultWriterV2?: ResultWriterV2;
 
   /**
    * Specifies to process a group of items in a single child workflow execution
@@ -210,6 +220,7 @@ export class DistributedMap extends MapBase implements INextable {
   private readonly toleratedFailureCountPath?: string;
   private readonly label?: string;
   private readonly resultWriter?: ResultWriter;
+  private readonly resultWriterV2?: ResultWriterV2;
   private readonly itemBatcher?: ItemBatcher;
 
   constructor(scope: Construct, id: string, props: DistributedMapProps = {}) {
@@ -223,7 +234,16 @@ export class DistributedMap extends MapBase implements INextable {
     this.label = props.label;
     this.itemBatcher = props.itemBatcher;
     this.resultWriter = props.resultWriter;
+    this.resultWriterV2 = props.resultWriterV2;
     this.processorMode = ProcessorMode.DISTRIBUTED;
+  }
+
+  /**
+   * aws-cdk-lib selects the writer with the feature flag
+   * `@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2`, which is not available here.
+   */
+  private getResultWriter(): ResultWriterV2 | ResultWriter | undefined {
+    return this.resultWriterV2 ?? this.resultWriter;
   }
 
   /**
@@ -273,6 +293,10 @@ export class DistributedMap extends MapBase implements INextable {
       errors.push(...this.itemReader.validateItemReader());
     }
 
+    if (this.resultWriterV2) {
+      errors.push(...this.resultWriterV2.validateResultWriter());
+    }
+
     if (this.label) {
       if (this.label.length > 40) {
         errors.push("label must be 40 characters or less");
@@ -292,8 +316,9 @@ export class DistributedMap extends MapBase implements INextable {
 
   protected whenBoundToGraph(graph: StateGraph) {
     super.whenBoundToGraph(graph);
-    if (this.resultWriter) {
-      this.resultWriter.providePolicyStatements().forEach((policyStatement) => {
+    const resultWriter = this.getResultWriter();
+    if (resultWriter) {
+      resultWriter.providePolicyStatements().forEach((policyStatement) => {
         graph.registerPolicyStatement(policyStatement);
       });
     }
@@ -358,6 +383,9 @@ export class DistributedMap extends MapBase implements INextable {
     // If Map's query language is not specified, then use state machine's query language.
     const stateQueryLanguage = this.queryLanguage ?? stateMachineQueryLanguage;
 
+    const renderedResultWriter = this.renderResultWriter(stateQueryLanguage);
+    this.addWarningIfResultWriterIsEmpty(renderedResultWriter);
+
     return {
       ...rendered,
       ...this.renderItemReader(stateQueryLanguage),
@@ -375,8 +403,24 @@ export class DistributedMap extends MapBase implements INextable {
         ToleratedFailureCountPath: this.toleratedFailureCountPath,
       }),
       ...(this.label && { Label: this.label }),
-      ...this.renderResultWriter(stateQueryLanguage),
+      ...renderedResultWriter,
     };
+  }
+
+  private addWarningIfResultWriterIsEmpty(renderedResultWriter: any) {
+    // Step Functions accepts an empty ResultWriter object, but the execution of the State Machine fails.
+    // https://docs.aws.amazon.com/step-functions/latest/dg/input-output-resultwriter.html#input-output-resultwriter-field-contents
+    if (
+      renderedResultWriter &&
+      renderedResultWriter.ResultWriter &&
+      renderedResultWriter.ResultWriter.Resource === undefined &&
+      renderedResultWriter.ResultWriter.WriterConfig === undefined
+    ) {
+      // "@aws-cdk/aws-stepfunctions:emptyResultWriter", // TODO: CDKTF does not support acknowledgeable warnings
+      Annotations.of(this).addWarning(
+        "ResultWriter should specify at least the WriterConfig or the Bucket and Prefix",
+      );
+    }
   }
 
   /**
@@ -396,12 +440,13 @@ export class DistributedMap extends MapBase implements INextable {
    * Render ResultWriter in ASL JSON format
    */
   private renderResultWriter(queryLanguage?: QueryLanguage): any {
-    if (!this.resultWriter) {
+    const resultWriter = this.getResultWriter();
+    if (!resultWriter) {
       return undefined;
     }
 
     return FieldUtils.renderObject({
-      ResultWriter: this.resultWriter.render(queryLanguage),
+      ResultWriter: resultWriter.render(queryLanguage),
     });
   }
 

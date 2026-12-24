@@ -1,10 +1,10 @@
-import { sfnStateMachine } from "@cdktn/provider-aws";
+import { dataAwsIamPolicyDocument, sfnStateMachine } from "@cdktn/provider-aws";
 import { Testing } from "cdktn";
 import { innerJson, render } from "./private/render-util";
 import { compute, storage, AwsStack } from "../../../src/aws";
 import "cdktn/lib/testing/adapters/jest";
 import { CsvHeaders } from "../../../src/aws/compute/states/distributed-map/item-reader";
-import { Annotations } from "../../assertions";
+import { Annotations, Template } from "../../assertions";
 
 describe("Distributed Map State", () => {
   test("DistributedMap isDistributedMap", () => {
@@ -1212,6 +1212,552 @@ describe("Distributed Map State", () => {
     });
 
     Testing.synth(stack, true);
+  });
+
+  describe("ResultWriterV2", () => {
+    const PARTITION = "${data.aws_partition.Partitition.partition}";
+    const BUCKET_NAME = "${aws_s3_bucket.TestBucket_560B80BC.bucket}";
+    const { JSON: OUTPUT_JSON, JSONL: OUTPUT_JSONL } = compute.OutputType;
+    const { NONE, FLATTEN, COMPACT } = compute.Transformation;
+    const formats = [OUTPUT_JSON, OUTPUT_JSONL].flatMap((outputType) =>
+      [NONE, FLATTEN, COMPACT].map(
+        (transformation) => [outputType, transformation] as const,
+      ),
+    );
+
+    let stack: AwsStack;
+    beforeEach(() => {
+      stack = new AwsStack(Testing.app());
+    });
+
+    /** Map over `$.inputForMap` that writes with the given writers */
+    function mapWith(props: compute.DistributedMapProps) {
+      const map = new compute.DistributedMap(stack, "Map State", {
+        maxConcurrency: 1,
+        itemsPath: compute.JsonPath.stringAt("$.inputForMap"),
+        itemSelector: {
+          foo: "foo",
+          bar: compute.JsonPath.stringAt("$.bar"),
+        },
+        ...props,
+      });
+      return map.itemProcessor(new compute.Pass(stack, "Pass State"));
+    }
+
+    /** Definition of `mapWith()` with the given ResultWriter */
+    function definitionWith(resultWriter: any) {
+      return {
+        StartAt: "Map State",
+        States: {
+          "Map State": {
+            Type: "Map",
+            End: true,
+            ItemSelector: {
+              foo: "foo",
+              "bar.$": "$.bar",
+            },
+            ItemProcessor: {
+              ProcessorConfig: {
+                Mode: compute.ProcessorMode.DISTRIBUTED,
+                ExecutionType: compute.StateMachineType.STANDARD,
+              },
+              StartAt: "Pass State",
+              States: {
+                "Pass State": {
+                  Type: "Pass",
+                  End: true,
+                },
+              },
+            },
+            ItemsPath: "$.inputForMap",
+            ResultWriter: resultWriter,
+            MaxConcurrency: 1,
+          },
+        },
+      };
+    }
+
+    /** Definition of the synthesized state machine, with resource references replaced */
+    function synthDefinition() {
+      stack.prepareStack();
+      const definition = innerJson(
+        Testing.synth(stack),
+        sfnStateMachine.SfnStateMachine,
+        { id: "StateMachine_2E01A3A5", field: "definition" },
+      );
+      return JSON.parse(
+        JSON.stringify(definition)
+          .split(PARTITION)
+          .join("<partition>")
+          .split("${aws_s3_bucket.Bucket_83908E77.bucket}")
+          .join("<bucket>"),
+      );
+    }
+
+    test.each(formats)(
+      "containing only WriterConfig, OutputType %s and Transformation %s",
+      (outputType, transformation) => {
+        // WHEN
+        const map = mapWith({
+          resultWriterV2: new compute.ResultWriterV2({
+            writerConfig: new compute.WriterConfig({
+              outputType,
+              transformation,
+            }),
+          }),
+        });
+
+        // THEN
+        expect(render(stack, map)).toStrictEqual(
+          definitionWith({
+            WriterConfig: {
+              OutputType: outputType,
+              Transformation: transformation,
+            },
+          }),
+        );
+        expect(Annotations.fromStack(stack).warnings).toHaveLength(0);
+      },
+    );
+
+    test.each(formats)(
+      "having Resource, Parameters and WriterConfig, OutputType %s and Transformation %s",
+      (outputType, transformation) => {
+        // WHEN
+        const map = mapWith({
+          resultWriterV2: new compute.ResultWriterV2({
+            bucket: new storage.Bucket(stack, "TestBucket"),
+            prefix: "test",
+            writerConfig: new compute.WriterConfig({
+              outputType,
+              transformation,
+            }),
+          }),
+        });
+
+        // THEN
+        expect(render(stack, map)).toStrictEqual(
+          definitionWith({
+            Resource: `arn:${PARTITION}:states:::s3:putObject`,
+            Parameters: {
+              Bucket: BUCKET_NAME,
+              Prefix: "test",
+            },
+            WriterConfig: {
+              OutputType: outputType,
+              Transformation: transformation,
+            },
+          }),
+        );
+      },
+    );
+
+    test("containing only Resource and Parameters details", () => {
+      // WHEN
+      const map = mapWith({
+        resultWriterV2: new compute.ResultWriterV2({
+          bucket: new storage.Bucket(stack, "TestBucket"),
+          prefix: "test",
+        }),
+      });
+
+      // THEN
+      expect(render(stack, map)).toStrictEqual(
+        definitionWith({
+          Resource: `arn:${PARTITION}:states:::s3:putObject`,
+          Parameters: {
+            Bucket: BUCKET_NAME,
+            Prefix: "test",
+          },
+        }),
+      );
+    });
+
+    test("in JSONATA", () => {
+      // GIVEN
+      const writerBucket = new storage.Bucket(stack, "TestBucket");
+
+      // WHEN
+      const map = compute.DistributedMap.jsonata(stack, "Map State", {
+        maxConcurrency: 1,
+        itemReader: new compute.S3CsvItemReader({
+          bucket: writerBucket,
+          key: "CSV_KEY",
+          csvHeaders: compute.CsvHeaders.useFirstRow(),
+        }),
+        resultWriter: new compute.ResultWriter({
+          bucket: writerBucket,
+          prefix: "test",
+        }),
+        resultWriterV2: new compute.ResultWriterV2({
+          bucket: writerBucket,
+          prefix: "test",
+          writerConfig: new compute.WriterConfig({
+            outputType: OUTPUT_JSONL,
+            transformation: FLATTEN,
+          }),
+        }),
+      });
+      map.itemProcessor(new compute.Pass(stack, "Pass State"));
+
+      // THEN
+      expect(render(stack, map, compute.QueryLanguage.JSONATA)).toStrictEqual({
+        StartAt: "Map State",
+        States: {
+          "Map State": {
+            Type: "Map",
+            End: true,
+            ItemProcessor: {
+              ProcessorConfig: {
+                Mode: compute.ProcessorMode.DISTRIBUTED,
+                ExecutionType: compute.StateMachineType.STANDARD,
+              },
+              StartAt: "Pass State",
+              States: {
+                "Pass State": {
+                  Type: "Pass",
+                  End: true,
+                },
+              },
+            },
+            ItemReader: {
+              Arguments: {
+                Bucket: BUCKET_NAME,
+                Key: "CSV_KEY",
+              },
+              ReaderConfig: {
+                CSVHeaderLocation: "FIRST_ROW",
+                InputType: "CSV",
+              },
+              Resource: `arn:${PARTITION}:states:::s3:getObject`,
+            },
+            ResultWriter: {
+              Resource: `arn:${PARTITION}:states:::s3:putObject`,
+              Arguments: {
+                Bucket: BUCKET_NAME,
+                Prefix: "test",
+              },
+              WriterConfig: {
+                OutputType: "JSONL",
+                Transformation: "FLATTEN",
+              },
+            },
+            MaxConcurrency: 1,
+          },
+        },
+      });
+    });
+
+    test("should use resultWriterV2 if both resultWriter and resultWriterV2 are provided", () => {
+      // WHEN
+      const map = mapWith({
+        resultWriter: new compute.ResultWriter({
+          bucket: new storage.Bucket(stack, "TestBucket"),
+        }),
+        resultWriterV2: new compute.ResultWriterV2({
+          writerConfig: new compute.WriterConfig({
+            outputType: OUTPUT_JSON,
+            transformation: COMPACT,
+          }),
+        }),
+      });
+      new compute.StateMachine(stack, "StateMachine", {
+        definitionBody: compute.DefinitionBody.fromChainable(map),
+      });
+
+      // THEN
+      expect(synthDefinition()).toStrictEqual(
+        definitionWith({
+          WriterConfig: {
+            OutputType: "JSON",
+            Transformation: "COMPACT",
+          },
+        }),
+      );
+      expect(Testing.synth(stack)).not.toContain("s3:PutObject");
+    });
+
+    test("adds warning if ResultWriter does not have either S3 details or WriterConfig", () => {
+      // WHEN
+      const map = mapWith({
+        resultWriterV2: new compute.ResultWriterV2({}),
+      });
+
+      // THEN
+      expect(render(stack, map)).toStrictEqual(definitionWith({}));
+      Annotations.fromStack(stack).hasWarnings({
+        constructPath: "Default/Map State",
+        message:
+          /ResultWriter should specify at least the WriterConfig or the Bucket and Prefix/,
+      });
+    });
+
+    test("and bucketNamePath", () => {
+      // WHEN
+      const map = mapWith({
+        resultWriterV2: new compute.ResultWriterV2({
+          bucketNamePath: compute.JsonPath.stringAt("$.bucketName"),
+          bucketNameScope: stack,
+          prefix: "test",
+        }),
+      });
+
+      // THEN
+      expect(render(stack, map)).toStrictEqual(
+        definitionWith({
+          Resource: `arn:${PARTITION}:states:::s3:putObject`,
+          Parameters: {
+            "Bucket.$": "$.bucketName",
+            Prefix: "test",
+          },
+        }),
+      );
+    });
+
+    test.each([
+      [
+        "bucketNamePath",
+        () => ({
+          bucketNamePath: compute.JsonPath.stringAt("$.bucketName"),
+          bucketNameScope: stack,
+        }),
+        "*",
+      ],
+      [
+        "bucket",
+        () => ({ bucket: new storage.Bucket(stack, "TestBucket") }),
+        `arn:${PARTITION}:s3:::${BUCKET_NAME}/*`,
+      ],
+    ])("and %s generate correct IAM Policy", (_, target, resource) => {
+      // WHEN
+      const map = new compute.DistributedMap(stack, "Map State", {
+        resultWriterV2: new compute.ResultWriterV2({
+          ...target(),
+          prefix: "test",
+        }),
+      });
+      map.itemProcessor(new compute.Pass(stack, "Pass State"));
+      new compute.StateMachine(stack, "StateMachine", {
+        definitionBody: compute.DefinitionBody.fromChainable(map),
+      });
+
+      // THEN
+      Template.synth(stack).toHaveDataSourceWithProperties(
+        dataAwsIamPolicyDocument.DataAwsIamPolicyDocument,
+        {
+          statement: [
+            {
+              actions: [
+                "s3:PutObject",
+                "s3:GetObject",
+                "s3:ListMultipartUploadParts",
+                "s3:AbortMultipartUpload",
+              ],
+              effect: "Allow",
+              resources: [resource],
+            },
+          ],
+        },
+      );
+    });
+
+    test("throw if using JSONPath with JSONata state machine", () => {
+      const map = mapWith({
+        resultWriterV2: new compute.ResultWriterV2({
+          bucket: new storage.Bucket(stack, "TestBucket"),
+          prefix: "test",
+        }),
+        queryLanguage: compute.QueryLanguage.JSON_PATH,
+      });
+
+      expect(
+        () =>
+          new compute.StateMachine(stack, "StateMachine", {
+            definitionBody: compute.DefinitionBody.fromChainable(map),
+            queryLanguage: compute.QueryLanguage.JSONATA,
+          }),
+      ).toThrow(
+        /'queryLanguage' can not be 'JSONPath' if set to 'JSONata' for whole state machine/,
+      );
+    });
+
+    test("State Machine JSONPath With Distributed Map State and ItemReader, ResultWriterV2 in JSONATA", () => {
+      // GIVEN
+      const bucket = new storage.Bucket(stack, "Bucket");
+
+      // WHEN
+      const map = compute.DistributedMap.jsonata(stack, "DistributedMap", {
+        queryLanguage: compute.QueryLanguage.JSONATA,
+        maxConcurrency: 1,
+        itemReader: new compute.S3CsvItemReader({
+          bucket,
+          key: "CSV_KEY",
+          csvHeaders: compute.CsvHeaders.useFirstRow(),
+        }),
+        resultWriterV2: new compute.ResultWriterV2({
+          bucket,
+          prefix: "test",
+        }),
+      });
+      map.itemProcessor(new compute.Pass(stack, "Pass"));
+      new compute.StateMachine(stack, "StateMachine", {
+        definitionBody: compute.DefinitionBody.fromChainable(map),
+      });
+
+      // THEN
+      expect(synthDefinition()).toStrictEqual(
+        JSON.parse(
+          String.raw`{"StartAt":"DistributedMap","States":{"DistributedMap":{"Type":"Map","QueryLanguage":"JSONata","End":true,"ItemProcessor":{"ProcessorConfig":{"Mode":"DISTRIBUTED","ExecutionType":"STANDARD"},"StartAt":"Pass","States":{"Pass":{"Type":"Pass","End":true}}},"MaxConcurrency":1,"ItemReader":{"Resource":"arn:<partition>:states:::s3:getObject","ReaderConfig":{"InputType":"CSV","CSVHeaderLocation":"FIRST_ROW"},"Arguments":{"Bucket":"<bucket>","Key":"CSV_KEY"}},"ResultWriter":{"Resource":"arn:<partition>:states:::s3:putObject","Arguments":{"Bucket":"<bucket>","Prefix":"test"}}}}}`,
+        ),
+      );
+    });
+
+    test("fails in synthesis if resultWriter contains both bucket and bucketNamePath", () => {
+      const invalid = createStackWithMap(
+        (s) =>
+          new compute.DistributedMap(s, "Map State", {
+            resultWriterV2: new compute.ResultWriterV2({
+              bucket: new storage.Bucket(s, "TestBucket"),
+              bucketNamePath: compute.JsonPath.stringAt("$.bucketName"),
+            }),
+          }),
+      );
+
+      expect(() => Testing.synth(invalid, true)).toThrow(
+        /Provide either `bucket` or `bucketNamePath`, but not both/,
+      );
+    });
+
+    test("throws if bucketNamePath is provided without bucketNameScope", () => {
+      expect(
+        () =>
+          new compute.ResultWriterV2({
+            bucketNamePath: compute.JsonPath.stringAt("$.bucketName"),
+          }),
+      ).toThrow(
+        /Cannot determine partition, provide `bucketNameScope` with `bucketNamePath`/,
+      );
+    });
+
+    // The expected definitions below are the ones aws-cdk-lib v2.263.0 renders
+    // for the same program, taken from its integration test snapshots.
+    describe("renders the same definition as aws-cdk-lib", () => {
+      let bucket: storage.Bucket;
+      beforeEach(() => {
+        bucket = new storage.Bucket(stack, "Bucket");
+      });
+
+      // https://github.com/aws/aws-cdk/blob/v2.263.0/packages/%40aws-cdk-testing/framework-integ/test/aws-stepfunctions/test/integ.distributed-map-with-result-writer-v2.ts
+      test("bucket and prefix in JSONPath", () => {
+        // WHEN
+        const map = new compute.DistributedMap(stack, "DistributedMap", {
+          itemReader: new compute.S3CsvItemReader({
+            bucket,
+            key: "my-key.csv",
+            csvHeaders: compute.CsvHeaders.useFirstRow(),
+          }),
+          resultWriterV2: new compute.ResultWriterV2({
+            bucket,
+            prefix: "my-prefix",
+          }),
+        });
+        map.itemProcessor(new compute.Pass(stack, "Pass"));
+        new compute.StateMachine(stack, "StateMachine", {
+          definitionBody: compute.DefinitionBody.fromChainable(map),
+        });
+
+        // THEN
+        expect(synthDefinition()).toStrictEqual(
+          JSON.parse(
+            String.raw`{"StartAt":"DistributedMap","States":{"DistributedMap":{"Type":"Map","End":true,"ItemProcessor":{"ProcessorConfig":{"Mode":"DISTRIBUTED","ExecutionType":"STANDARD"},"StartAt":"Pass","States":{"Pass":{"Type":"Pass","End":true}}},"ItemReader":{"Resource":"arn:<partition>:states:::s3:getObject","ReaderConfig":{"InputType":"CSV","CSVHeaderLocation":"FIRST_ROW"},"Parameters":{"Bucket":"<bucket>","Key":"my-key.csv"}},"ResultWriter":{"Resource":"arn:<partition>:states:::s3:putObject","Parameters":{"Bucket":"<bucket>","Prefix":"my-prefix"}}}}}`,
+          ),
+        );
+      });
+
+      // https://github.com/aws/aws-cdk/blob/v2.263.0/packages/%40aws-cdk-testing/framework-integ/test/aws-stepfunctions/test/integ.distribution-map-with-result-writer-v2-jsonata.ts
+      test("bucket and prefix in JSONata", () => {
+        // WHEN
+        const map = compute.DistributedMap.jsonata(stack, "DistributedMap", {
+          itemReader: new compute.S3CsvItemReader({
+            bucket,
+            key: "my-key.csv",
+            csvHeaders: compute.CsvHeaders.useFirstRow(),
+          }),
+          resultWriterV2: new compute.ResultWriterV2({
+            bucket,
+            prefix: "my-prefix",
+          }),
+        });
+        map.itemProcessor(compute.Pass.jsonata(stack, "Pass"), {
+          mode: compute.ProcessorMode.DISTRIBUTED,
+          executionType: compute.ProcessorType.STANDARD,
+        });
+        new compute.StateMachine(stack, "StateMachine", {
+          definitionBody: compute.DefinitionBody.fromChainable(map),
+          queryLanguage: compute.QueryLanguage.JSONATA,
+        });
+
+        // THEN
+        expect(synthDefinition()).toStrictEqual(
+          JSON.parse(
+            String.raw`{"StartAt":"DistributedMap","States":{"DistributedMap":{"Type":"Map","End":true,"ItemProcessor":{"ProcessorConfig":{"Mode":"DISTRIBUTED","ExecutionType":"STANDARD"},"StartAt":"Pass","States":{"Pass":{"Type":"Pass","QueryLanguage":"JSONata","End":true}}},"ItemReader":{"Resource":"arn:<partition>:states:::s3:getObject","ReaderConfig":{"InputType":"CSV","CSVHeaderLocation":"FIRST_ROW"},"Arguments":{"Bucket":"<bucket>","Key":"my-key.csv"}},"ResultWriter":{"Resource":"arn:<partition>:states:::s3:putObject","Arguments":{"Bucket":"<bucket>","Prefix":"my-prefix"}}}},"QueryLanguage":"JSONata"}`,
+          ),
+        );
+      });
+
+      // https://github.com/aws/aws-cdk/blob/v2.263.0/packages/%40aws-cdk-testing/framework-integ/test/aws-stepfunctions/test/integ.distribution-map-result-writer-bucket-jsonpath.ts
+      test("bucketNamePath in JSONPath", () => {
+        // WHEN
+        const map = new compute.DistributedMap(stack, "DistributedMap", {
+          itemReader: new compute.S3CsvItemReader({
+            bucket,
+            key: "my-key.csv",
+          }),
+          resultWriterV2: new compute.ResultWriterV2({
+            bucketNamePath: compute.JsonPath.stringAt("$.bucketName"),
+            bucketNameScope: stack,
+            prefix: "my-prefix",
+          }),
+        });
+        map.itemProcessor(new compute.Pass(stack, "Pass"));
+        new compute.StateMachine(stack, "StateMachine", {
+          definitionBody: compute.DefinitionBody.fromChainable(map),
+        });
+
+        // THEN
+        expect(synthDefinition()).toStrictEqual(
+          JSON.parse(
+            String.raw`{"StartAt":"DistributedMap","States":{"DistributedMap":{"Type":"Map","End":true,"ItemProcessor":{"ProcessorConfig":{"Mode":"DISTRIBUTED","ExecutionType":"STANDARD"},"StartAt":"Pass","States":{"Pass":{"Type":"Pass","End":true}}},"ItemReader":{"Resource":"arn:<partition>:states:::s3:getObject","ReaderConfig":{"InputType":"CSV","CSVHeaderLocation":"FIRST_ROW"},"Parameters":{"Bucket":"<bucket>","Key":"my-key.csv"}},"ResultWriter":{"Resource":"arn:<partition>:states:::s3:putObject","Parameters":{"Bucket.$":"$.bucketName","Prefix":"my-prefix"}}}}}`,
+          ),
+        );
+      });
+
+      // S3JsonLItemReader is not available here, so the map has no ItemReader.
+      // https://github.com/aws/aws-cdk/blob/v2.263.0/packages/%40aws-cdk-testing/framework-integ/test/aws-stepfunctions/test/integ.distributed-map-with-result-writer-v2-having-writer-config.ts
+      test("WriterConfig in JSONata", () => {
+        // WHEN
+        const map = compute.DistributedMap.jsonata(stack, "DistributedMap", {
+          resultWriterV2: new compute.ResultWriterV2({
+            writerConfig: {
+              outputType: OUTPUT_JSONL,
+              transformation: COMPACT,
+            },
+          }),
+        });
+        map.itemProcessor(compute.Pass.jsonata(stack, "Pass"));
+        new compute.StateMachine(stack, "StateMachine", {
+          definitionBody: compute.DefinitionBody.fromChainable(map),
+          queryLanguage: compute.QueryLanguage.JSONATA,
+        });
+
+        // THEN
+        expect(synthDefinition()).toStrictEqual(
+          JSON.parse(
+            String.raw`{"StartAt":"DistributedMap","States":{"DistributedMap":{"Type":"Map","End":true,"ItemProcessor":{"ProcessorConfig":{"Mode":"DISTRIBUTED","ExecutionType":"STANDARD"},"StartAt":"Pass","States":{"Pass":{"Type":"Pass","QueryLanguage":"JSONata","End":true}}},"ResultWriter":{"WriterConfig":{"OutputType":"JSONL","Transformation":"COMPACT"}}}},"QueryLanguage":"JSONata"}`,
+          ),
+        );
+      });
+    });
   });
 });
 
