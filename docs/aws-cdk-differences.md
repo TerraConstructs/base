@@ -361,6 +361,9 @@ Missing inside modules that do exist:
   use `aws.notify.subscriptions.LambdaSubscription`.
 - Step Functions tasks: Lambda, SQS, EventBridge, Batch, HTTP, activities and nested executions. For others
   use `aws.compute.tasks.CallAwsService`.
+- Step Functions `DistributedMap`: `resultWriterV2` works without the feature flag that AWS CDK needs and wins
+  over `resultWriter`. `ResultWriterV2` and item readers need `bucketNameScope` (any construct in the stack)
+  with `bucketNamePath`.
 - EventBridge targets: Lambda, SQS, SNS, event bus, state machine and log group only
 - DynamoDB: `TableV2`. S3: `BlockPublicAccess` and SNS notification destinations.
 - CloudFront: WAF association, access logs, origin groups, custom cache and origin request policies

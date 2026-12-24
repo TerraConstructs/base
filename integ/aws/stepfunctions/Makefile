@@ -56,6 +56,14 @@ lambda-invoke-jsonata: ## Test JSONata StateMachine with Lambda Invoke Activity 
 	go test -v -count 1 -timeout 15m ./... -run ^TestLambdaInvokeJsonata$$
 .PHONY: lambda-invoke-jsonata
 
+distributed-map-result-writer-v2: ## Test Distributed Map StateMachine writing results to S3
+	go test -v -count 1 -timeout 15m ./... -run ^TestDistributedMapResultWriterV2$$
+.PHONY: distributed-map-result-writer-v2
+
+distributed-map-result-writer-v2-jsonata: ## Test JSONata Distributed Map StateMachine writing results to S3
+	go test -v -count 1 -timeout 15m ./... -run ^TestDistributedMapResultWriterV2Jsonata$$
+.PHONY: distributed-map-result-writer-v2-jsonata
+
 eventbridge-put-events: ## Test StateMachine putting events in user Event Bus
 	go test -v -count 1 -timeout 15m ./... -run ^TestEventbridgePutEvents$$
 .PHONY: eventbridge-put-events

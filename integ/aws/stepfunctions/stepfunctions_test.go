@@ -124,6 +124,16 @@ func TestLambdaInvokePayloadOnly(t *testing.T) {
 	runStepfunctionsIntegrationTest(t, "lambda-invoke.payload.only", "us-east-1", validateStateMachineSucceeds)
 }
 
+// Run the apps/distributed-map-result-writer-v2.ts integration test
+func TestDistributedMapResultWriterV2(t *testing.T) {
+	runStepfunctionsIntegrationTest(t, "distributed-map-result-writer-v2", "us-east-1", validateDistributedMapCsv)
+}
+
+// Run the apps/distributed-map-result-writer-v2-jsonata.ts integration test
+func TestDistributedMapResultWriterV2Jsonata(t *testing.T) {
+	runStepfunctionsIntegrationTest(t, "distributed-map-result-writer-v2-jsonata", "us-east-1", validateDistributedMapCsv)
+}
+
 // Run the apps/eventbridge-put-events.ts integration test
 func TestEventbridgePutEvents(t *testing.T) {
 	// https://github.com/aws/aws-cdk/blob/v2.164.1/packages/@aws-cdk-testing/framework-integ/test/aws-stepfunctions-tasks/test/eventbridge/integ.put-events.ts#L43
@@ -144,6 +154,20 @@ func validateCallAwsServiceEfs(t *testing.T, tfWorkingDir string, awsRegion stri
 	}
 	executionArn := util.StartSfnExecution(t, awsRegion, stateMachineArn, sampleInput)
 	util.WaitForSfnExecutionStatus(t, awsRegion, *executionArn, types.ExecutionStatusSucceeded, 12, 5*time.Second)
+}
+
+// Validate a distributed map which iterates over the rows of a CSV file in the bucket
+func validateDistributedMapCsv(t *testing.T, tfWorkingDir string, awsRegion string) {
+	terraformOptions := test_structure.LoadTerraformOptions(t, tfWorkingDir)
+	stateMachineArn := util.LoadOutputAttribute(t, terraformOptions, "state_machine", "arn")
+	bucketName := util.LoadOutputAttribute(t, terraformOptions, "bucket", "name")
+	// sleep for iam propagation
+	time.Sleep(5 * time.Second)
+
+	// https://github.com/aws/aws-cdk/blob/v2.263.0/packages/%40aws-cdk-testing/framework-integ/test/aws-stepfunctions/test/integ.distributed-map-with-result-writer-v2.ts#L64
+	util.UploadS3File(t, awsRegion, bucketName, "my-key.csv", "a,b,c\n1,2,3\n4,5,6")
+	executionArn := util.StartSfnExecution(t, awsRegion, stateMachineArn, nil)
+	util.WaitForSfnExecutionStatus(t, awsRegion, *executionArn, types.ExecutionStatusSucceeded, 30, 10*time.Second)
 }
 
 // Validate the sqs-send-message integration test
