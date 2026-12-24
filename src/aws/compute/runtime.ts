@@ -54,6 +54,15 @@ export enum RuntimeFamily {
  *
  * For NodeJS lambda functions, it is recommended to use the latest LTS NodeJS runtime available
  * (`Runtime.NODEJS_LATEST`) to keep the lambda function up-to-date.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * new aws.compute.LambdaFunction(stack, "Handler", {
+ *   runtime: aws.compute.Runtime.PYTHON_3_14,
+ *   handler: "index.handler",
+ *   code: aws.compute.Code.fromInline("def handler(event, context): pass"),
+ * });
  */
 export class Runtime {
   /** A list of all known `Runtime`'s. */

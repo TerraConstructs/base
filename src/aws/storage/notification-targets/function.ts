@@ -7,6 +7,21 @@ import * as iam from "../../iam";
 
 /**
  * Use a Lambda function as a bucket notification destination
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const bucket = new aws.storage.Bucket(stack, "Uploads");
+ * const fn = new aws.compute.LambdaFunction(stack, "OnUpload", {
+ *   runtime: aws.compute.Runtime.NODEJS_LATEST,
+ *   handler: "index.handler",
+ *   code: aws.compute.Code.fromInline("exports.handler = async () => {};"),
+ * });
+ * bucket.addEventNotification(
+ *   aws.storage.EventType.OBJECT_CREATED,
+ *   new aws.storage.targets.FunctionDestination(fn),
+ *   { prefix: "images/" },
+ * );
  */
 export class FunctionDestination
   implements storage.IBucketNotificationDestination

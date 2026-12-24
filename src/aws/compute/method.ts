@@ -31,6 +31,23 @@ import { AwsStack } from "../aws-stack";
 import * as cloudwatch from "../cloudwatch";
 import * as iam from "../iam";
 
+/**
+ * Options for an API Gateway method.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const api = new aws.compute.RestApi(stack, "Api");
+ * const integration = new aws.compute.MockIntegration({
+ *   requestTemplates: { "application/json": '{"statusCode": 200}' },
+ *   integrationResponses: [{ statusCode: "200" }],
+ * });
+ * api.root.addMethod("GET", integration, {
+ *   authorizationType: aws.compute.AuthorizationType.IAM,
+ *   requestParameters: { "method.request.querystring.page": false },
+ *   methodResponses: [{ statusCode: "200" }],
+ * });
+ */
 export interface MethodOptions {
   /**
    * A friendly operation name for the method. For example, you can assign the

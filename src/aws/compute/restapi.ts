@@ -813,7 +813,7 @@ export abstract class RestApiBase
 /**
  * Represents a REST API in Amazon API Gateway, created with an OpenAPI specification.
  *
- * Some properties normally accessible on @see `RestApi` - such as the description -
+ * Some properties normally accessible on `RestApi` - such as the description -
  * must be declared in the specification. All Resources and Methods need to be defined as
  * part of the OpenAPI specification file, and cannot be added via the CDK.
  *
@@ -822,6 +822,16 @@ export abstract class RestApiBase
  *
  *
  * @resource aws_api_gateway_rest_api
+ *
+ * @example
+ * import * as path from "path";
+ * import { aws } from "terraconstructs";
+ *
+ * const api = new aws.compute.SpecRestApi(stack, "Api", {
+ *   apiDefinition: aws.compute.ApiDefinition.fromAsset(
+ *     path.join(__dirname, "openapi.yaml"),
+ *   ),
+ * });
  */
 export class SpecRestApi extends RestApiBase {
   public readonly restApiId: string;
@@ -895,6 +905,20 @@ export interface RestApiAttributes {
  *
  * By default, the API will automatically be deployed and accessible from a
  * public endpoint.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const handler = new aws.compute.LambdaFunction(stack, "Handler", {
+ *   runtime: aws.compute.Runtime.NODEJS_LATEST,
+ *   handler: "index.handler",
+ *   code: aws.compute.Code.fromInline(
+ *     "exports.handler = async () => ({ statusCode: 200 });",
+ *   ),
+ * });
+ * const api = new aws.compute.RestApi(stack, "Api");
+ * const pets = api.root.addResource("pets");
+ * pets.addMethod("GET", new aws.compute.LambdaIntegration(handler));
  */
 export class RestApi extends RestApiBase {
   /**

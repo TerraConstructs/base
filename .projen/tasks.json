@@ -155,6 +155,15 @@
         }
       ]
     },
+    "docs:llms": {
+      "name": "docs:llms",
+      "description": "Generate llms.txt from the compiled jsii assembly",
+      "steps": [
+        {
+          "exec": "ts-node --project projenrc/tsconfig.json projenrc/agent-docs/generate-llms-txt.ts"
+        }
+      ]
+    },
     "eject": {
       "name": "eject",
       "description": "Remove projen from the project",
@@ -247,12 +256,20 @@
             "--target",
             "js"
           ]
+        },
+        {
+          "exec": "ts-node --project projenrc/tsconfig.json projenrc/agent-docs/check-tarball.ts"
         }
       ]
     },
     "post-compile": {
       "name": "post-compile",
-      "description": "Runs after successful compilation"
+      "description": "Runs after successful compilation",
+      "steps": [
+        {
+          "spawn": "docs:llms"
+        }
+      ]
     },
     "post-upgrade": {
       "name": "post-upgrade",

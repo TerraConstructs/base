@@ -9,6 +9,28 @@ import * as iam from "../../iam";
 import { IntegrationConfig, IntegrationOptions } from "../integration";
 import { Method } from "../method";
 
+/**
+ * Options for `LambdaIntegration`.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const handler = new aws.compute.LambdaFunction(stack, "Handler", {
+ *   runtime: aws.compute.Runtime.NODEJS_LATEST,
+ *   handler: "index.handler",
+ *   code: aws.compute.Code.fromInline("exports.handler = async () => {};"),
+ * });
+ * const api = new aws.compute.RestApi(stack, "Api");
+ * api.root.addMethod(
+ *   "GET",
+ *   new aws.compute.LambdaIntegration(handler, {
+ *     proxy: false,
+ *     // Without proxy mode, responses must be mapped explicitly.
+ *     integrationResponses: [{ statusCode: "200" }],
+ *   }),
+ *   { methodResponses: [{ statusCode: "200" }] },
+ * );
+ */
 export interface LambdaIntegrationOptions extends IntegrationOptions {
   /**
    * Use proxy integration or normal (request/response mapping) integration.

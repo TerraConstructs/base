@@ -12,6 +12,7 @@
     "compat": "projen compat",
     "compile": "projen compile",
     "default": "projen default",
+    "docs:llms": "projen docs:llms",
     "eject": "projen eject",
     "eslint": "projen eslint",
     "package": "projen package",

@@ -35,6 +35,19 @@ export type ConditionMap = {
 
 /**
  * Represents a statement in an IAM policy document.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const role = new aws.iam.Role(stack, "Role", {
+ *   assumedBy: new aws.iam.ServicePrincipal("lambda.amazonaws.com"),
+ * });
+ * role.addToPolicy(
+ *   new aws.iam.PolicyStatement({
+ *     actions: ["sqs:SendMessage"],
+ *     resources: ["arn:aws:sqs:us-east-1:123456789012:my-queue"],
+ *   }),
+ * );
  */
 export class PolicyStatement {
   /**
@@ -816,6 +829,25 @@ export class PolicyStatement {
  * The Effect element of an IAM policy
  *
  * @see https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_effect.html
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * const repository = new aws.storage.Repository(stack, "Repo");
+ * repository.addToResourcePolicy(
+ *   new aws.iam.PolicyStatement({
+ *     effect: aws.iam.Effect.DENY,
+ *     actions: ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"],
+ *     principals: [new aws.iam.AnyPrincipal()],
+ *     condition: [
+ *       {
+ *         test: "StringNotEquals",
+ *         variable: "aws:PrincipalOrgID",
+ *         values: ["o-example"],
+ *       },
+ *     ],
+ *   }),
+ * );
  */
 export enum Effect {
   /**

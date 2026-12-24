@@ -591,6 +591,15 @@ export interface KeyProps extends AwsConstructProps {
  * Defines a KMS key.
  *
  * @resource aws_kms_key
+ *
+ * @example
+ * import { aws, Duration } from "terraconstructs";
+ *
+ * const key = new aws.encryption.Key(stack, "Key", {
+ *   enableKeyRotation: true,
+ *   pendingWindow: Duration.days(7),
+ * });
+ * key.addAlias("alias/my-key");
  */
 export class Key extends KeyBase {
   /**

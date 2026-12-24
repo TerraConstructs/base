@@ -1,6 +1,13 @@
 // https://github.com/aws/aws-cdk/blob/v2.154.1/packages/aws-cdk-lib/aws-logs/lib/log-retention.ts
 /**
  * How long, in days, the log contents will be retained.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * new aws.cloudwatch.LogGroup(stack, "LogGroup", {
+ *   retention: aws.RetentionDays.ONE_WEEK,
+ * });
  */
 export enum RetentionDays {
   /**

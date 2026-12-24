@@ -118,6 +118,14 @@
   "overrides": [
     {
       "files": [
+        "projenrc/agent-docs/skeleton.ts"
+      ],
+      "rules": {
+        "import/no-unresolved": "off"
+      }
+    },
+    {
+      "files": [
         ".projenrc.ts"
       ],
       "rules": {

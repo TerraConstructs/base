@@ -17,6 +17,10 @@ With TerraConstructs, you can write infrastructure as code that is intuitive, mo
 For detailed documentation, examples, and to learn more about the project, visit our website:
 👉 **[terraconstructs.dev](https://terraconstructs.dev)**
 
+### Coding agents
+
+The npm package ships its own index: read `node_modules/terraconstructs/llms.txt` first. It maps AWS services to namespaces and lists every construct with its props interface and typings file. `docs/aws-cdk-differences.md` covers what differs from AWS CDK.
+
 ### Contributing
 
 To get started contributing to TerraConstructs:

@@ -258,6 +258,30 @@ project.tsconfigDev?.addInclude("integ/**/*.ts");
   "/setup.js",
 ].forEach((pattern) => project.addPackageIgnore(pattern));
 
+// Documentation for coding agents, shipped inside the npm tarball. llms.txt is
+// generated from the compiled jsii assembly, so it is never committed.
+project.gitignore.exclude("/llms.txt");
+project.npmignore?.include("/llms.txt", "/docs/", "/docs/**");
+const llmsTxtTask = project.addTask("docs:llms", {
+  description: "Generate llms.txt from the compiled jsii assembly",
+  exec: "ts-node --project projenrc/tsconfig.json projenrc/agent-docs/generate-llms-txt.ts",
+});
+project.postCompileTask.spawn(llmsTxtTask);
+// .npmignore is a denylist, so only the packed tarball proves what is shipped.
+project.tasks
+  .tryFind("package:js")
+  ?.exec(
+    "ts-node --project projenrc/tsconfig.json projenrc/agent-docs/check-tarball.ts",
+  );
+// The skeleton is embedded in llms.txt, so it imports the package by name.
+project
+  .tryFindObjectFile("projenrc/tsconfig.json")
+  ?.addOverride("compilerOptions.paths", { terraconstructs: ["../src"] });
+project.eslint?.addOverride({
+  files: ["projenrc/agent-docs/skeleton.ts"],
+  rules: { "import/no-unresolved": "off" },
+});
+
 // Temp disable coverage for faster test runs.
 // SKIP_JEST lets the PR build job run `projen build` for compile/lint/package
 // only, while jest runs in parallel shards (see jobs.test in build.yml).

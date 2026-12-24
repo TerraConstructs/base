@@ -36,6 +36,9 @@ tsconfig.tsbuildinfo
 /CLAUDE.md
 /pnpm-workspace.yaml
 /setup.js
+!/llms.txt
+!/docs/
+!/docs/**
 /.gitattributes
 /.projenrc.ts
 /projenrc

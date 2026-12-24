@@ -17,6 +17,22 @@ import * as s3_assets from "../storage/assets/s3";
 
 /**
  * Represents the Lambda Handler Code.
+ *
+ * @example
+ * import { aws } from "terraconstructs";
+ *
+ * // Code.fromAsset(path) packages a local directory or .zip file,
+ * // Code.fromInline(source) embeds the handler source.
+ * const bucket = aws.storage.Bucket.fromBucketName(
+ *   stack,
+ *   "CodeBucket",
+ *   "my-releases-bucket",
+ * );
+ * new aws.compute.LambdaFunction(stack, "Handler", {
+ *   runtime: aws.compute.Runtime.NODEJS_LATEST,
+ *   handler: "index.handler",
+ *   code: aws.compute.Code.fromBucket(bucket, "releases/handler.zip"),
+ * });
  */
 export abstract class Code {
   /**
@@ -488,6 +504,23 @@ export class InlineCode extends Code {
 
 /**
  * Lambda code from a local directory.
+ *
+ * @example
+ * import * as path from "path";
+ * import { aws } from "terraconstructs";
+ *
+ * // One AssetCode can be shared by several functions.
+ * const code = aws.compute.Code.fromAsset(path.join(__dirname, "handler"));
+ * new aws.compute.LambdaFunction(stack, "Create", {
+ *   runtime: aws.compute.Runtime.NODEJS_LATEST,
+ *   handler: "create.handler",
+ *   code,
+ * });
+ * new aws.compute.LambdaFunction(stack, "Delete", {
+ *   runtime: aws.compute.Runtime.NODEJS_LATEST,
+ *   handler: "delete.handler",
+ *   code,
+ * });
  */
 export class AssetCode extends Code {
   public readonly isInline = false;
