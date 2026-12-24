@@ -151,6 +151,23 @@ const TYPES = [
   type("aws.notify.targets.Queue", "class", {
     docs: { summary: "Event rule target." },
   }),
+  type("aws.edge.Worker", "class", {
+    base: "constructs.Construct",
+    ...at("src/aws/edge/worker.ts"),
+  }),
+  type("aws.compute.JobsWorker", "class", {
+    base: "constructs.Construct",
+    ...at("src/aws/compute/worker.ts"),
+  }),
+  type("aws.compute.WorkerUrl", "class", {
+    base: "constructs.Construct",
+    ...at("src/aws/compute/worker.ts"),
+  }),
+  type("aws.compute.SpotWorker", "class", {
+    base: "constructs.Construct",
+    ...at("src/aws/compute/worker.ts"),
+  }),
+  struct("aws.compute.JobsWorkerProps", at("src/aws/compute/worker.ts")),
 ];
 
 const assembly = {
@@ -167,8 +184,30 @@ const data: LookupData = {
       files: ["src/aws/compute/api.ts"],
     },
     { label: "SQS", modules: ["sqs"], files: ["src/aws/notify/queue.ts"] },
+    { label: "CDN", modules: ["cdn"], files: ["src/aws/edge/worker.ts"] },
+    {
+      label: "Batch Jobs",
+      modules: ["jobs"],
+      files: ["src/aws/compute/worker.ts"],
+    },
   ],
   aliases: [
+    {
+      importPath: "aws.cdn",
+      namespaces: ["aws.edge"],
+      members: [],
+      typeFiles: [],
+    },
+    {
+      importPath: "aws.jobs",
+      namespaces: [],
+      members: [
+        "aws.compute.JobsWorker",
+        "aws.compute.WorkerUrl",
+        "aws.compute.SpotWorker",
+      ],
+      typeFiles: ["src/aws/compute/worker.ts"],
+    },
     {
       importPath: "aws.sqs",
       namespaces: [],
@@ -246,6 +285,89 @@ describe("name resolution", () => {
     expect(output).toContain("aws.compute.Api - An HTTP front door.");
     expect(json("Quue").suggestions[0].importPath).toBe("aws.notify.Queue");
   });
+
+  test.each(["jobs.Worker", "aws.jobs.Worker"])(
+    "suggests the types of the queried alias first for %s",
+    (query) => {
+      const { code, output } = api(query);
+      expect(code).toBe(1);
+      expect(output.split("\n").slice(0, 6)).toEqual([
+        `"${query}" not found in aws.jobs (terraconstructs names may differ from aws-cdk-lib). Did you mean:`,
+        "aws.jobs.JobsWorker",
+        "aws.jobs.WorkerUrl",
+        "aws.jobs.SpotWorker",
+        "aws.jobs.JobsWorkerProps",
+        "aws.edge.Worker",
+      ]);
+      expect(json(query)).toMatchObject({
+        namespace: "aws.jobs",
+        suggestions: [
+          {
+            fqn: "lib.aws.compute.JobsWorker",
+            importPath: "aws.jobs.JobsWorker",
+          },
+          {},
+          {},
+          {},
+          {},
+        ],
+      });
+    },
+  );
+
+  test("suggests the types of a queried category namespace first", () => {
+    const { output } = api("aws.compute.Worker");
+    expect(output).toContain("not found in aws.compute (");
+    expect(output.split("\n")[1]).toBe("aws.compute.JobsWorker");
+  });
+
+  test("does not mention a namespace that the query does not name", () => {
+    expect(api("nope.Worker").output).toMatch(/^"nope\.Worker" not found\. /);
+    expect(api("Workr").output).toMatch(/^"Workr" not found\. /);
+  });
+
+  test("keeps the exact name of another namespace on a full list", () => {
+    const types = [
+      ...Array.from({ length: 12 }, (_, i) =>
+        type(`aws.compute.Key${i}`, "class", { base: "constructs.Construct" }),
+      ),
+      type("aws.encryption.Key", "class", { base: "constructs.Construct" }),
+    ];
+    const full = new Library(
+      {
+        name: "lib",
+        types: Object.fromEntries(types.map((t) => [t.fqn, t])),
+      } as JsiiAssembly,
+      data,
+    );
+    const { output } = run(["compute.Key"], () => full);
+    const suggested = output.trimEnd().split("\n").slice(1, -1);
+    expect(suggested).toHaveLength(8);
+    expect(suggested[0]).toBe("aws.compute.Key0");
+    expect(suggested[7]).toBe("aws.encryption.Key");
+  });
+
+  test("names the near match of another service before an exact match", () => {
+    const { code, output } = api("Worker");
+    expect(code).toBe(0);
+    expect(output).toMatch(
+      /^Also: aws\.jobs\.JobsWorker \(Batch Jobs\)\n# lib\.aws\.edge\.Worker \(construct\)\n/,
+    );
+    expect(json("Worker").also).toEqual([
+      { importPath: "aws.jobs.JobsWorker", service: "Batch Jobs" },
+    ]);
+    expect(api("Worker", "--prop", "nope").output).toMatch(/^Also: /);
+  });
+
+  test.each(["cdn.Worker", "aws.edge.Worker", "jobs.JobsWorker", "Api"])(
+    "shows only the page for the unambiguous %s",
+    (query) => {
+      const { code, output } = api(query);
+      expect(code).toBe(0);
+      expect(output).toMatch(/^# lib\./);
+      expect(json(query).also).toEqual([]);
+    },
+  );
 });
 
 describe("type page", () => {
@@ -377,7 +499,7 @@ describe("search", () => {
   test("names the services when nothing matches", () => {
     const { code, output } = api("search", "zzz");
     expect(code).toBe(1);
-    expect(output).toContain("API Gateway, SQS");
+    expect(output).toContain("API Gateway, Batch Jobs, CDN, SQS");
   });
 });
 

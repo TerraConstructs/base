@@ -123,22 +123,35 @@ function lookup(library: Library, query: string, args: Arguments): Result {
     if (args.prop === undefined && library.typesInNamespace(query)) {
       return list(library, query, args.json);
     }
-    const { suggestions } = resolution;
+    const { suggestions, namespace } = resolution;
+    const hint =
+      namespace === undefined
+        ? ""
+        : ` in ${namespace} (terraconstructs names may differ from aws-cdk-lib)`;
     return result(EXIT_NOT_FOUND, args.json, {
       json: {
         error: "not found",
         query,
-        suggestions: briefs(library, suggestions),
+        namespace,
+        suggestions: briefs(library, suggestions, namespace),
       },
       text: [
-        `"${query}" not found.${suggestions.length > 0 ? " Did you mean:" : ""}`,
-        ...suggestions.map((type) => summaryLine(library, type)),
+        `"${query}" not found${hint}.${suggestions.length > 0 ? " Did you mean:" : ""}`,
+        ...suggestions.map((type) => summaryLine(library, type, namespace)),
         `Or search by service or topic: ${COMMAND} search <text>`,
       ],
     });
   }
 
   const doc = describeType(library, resolution.type);
+  const also = resolution.near.map((type) => ({
+    importPath: library.aliasesOf(type)[0] ?? library.importPath(type.fqn),
+    service: library.serviceOf(type),
+  }));
+  const alsoNote =
+    also.length > 0
+      ? `Also: ${also.map((a) => `${a.importPath} (${a.service})`).join(", ")}\n`
+      : "";
   if (args.prop === undefined) {
     const others = resolution.others.map((t) => library.importPath(t.fqn));
     const note =
@@ -154,8 +167,9 @@ function lookup(library: Library, query: string, args: Arguments): Result {
             staticProperties: doc.staticProperties.map(withTypeOutline),
             properties: doc.properties.map(withTypeOutline),
             others,
+            also,
           })
-        : note + renderType(doc, library.name),
+        : alsoNote + note + renderType(doc, library.name),
     };
   }
   const member = findMember(doc, args.prop);
@@ -164,17 +178,23 @@ function lookup(library: Library, query: string, args: Arguments): Result {
       (m) => m.name,
     );
     return result(EXIT_NOT_FOUND, args.json, {
-      json: { error: "prop not found", query, prop: args.prop, props: known },
+      json: {
+        error: "prop not found",
+        query,
+        prop: args.prop,
+        props: known,
+        also,
+      },
       text: [
-        `${doc.importPath} has no prop "${args.prop}". It has: ${known.join(", ")}`,
+        `${alsoNote}${doc.importPath} has no prop "${args.prop}". It has: ${known.join(", ")}`,
       ],
     });
   }
   return {
     code: EXIT_OK,
     output: args.json
-      ? toJson({ owner: doc.fqn, ...member })
-      : renderMember(member, doc),
+      ? toJson({ owner: doc.fqn, ...member, also })
+      : alsoNote + renderMember(member, doc),
   };
 }
 
@@ -368,19 +388,27 @@ function serviceLabels(library: Library): string[] {
   return library.data.services.map(({ label }) => label).sort(compare);
 }
 
-function summaryLine(library: Library, type: JsiiType): string {
+function summaryLine(
+  library: Library,
+  type: JsiiType,
+  namespace?: string,
+): string {
   const summary = summaryOf(type);
-  return `${library.importPath(type.fqn)}${type.docs?.deprecated === undefined ? "" : " (deprecated)"}${summary ? ` - ${shorten(summary, MAX_SUMMARY)}` : ""}`;
+  return `${library.importPathIn(namespace, type)}${type.docs?.deprecated === undefined ? "" : " (deprecated)"}${summary ? ` - ${shorten(summary, MAX_SUMMARY)}` : ""}`;
 }
 
 function summaryOf(type: JsiiType): string | undefined {
   return type.docs?.summary?.replace(/\s+/g, " ").trim();
 }
 
-function briefs(library: Library, types: readonly JsiiType[]) {
+function briefs(
+  library: Library,
+  types: readonly JsiiType[],
+  namespace?: string,
+) {
   return types.map((type) => ({
     fqn: type.fqn,
-    importPath: library.importPath(type.fqn),
+    importPath: library.importPathIn(namespace, type),
     kind: library.isStruct(type) ? "struct" : type.kind,
     service: library.serviceOf(type),
     deprecated: type.docs?.deprecated === undefined ? undefined : true,

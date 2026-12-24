@@ -19,9 +19,16 @@ export type Resolution =
       readonly type: JsiiType;
       /** Types of the same name that are not constructs. */
       readonly others: readonly JsiiType[];
+      /** Constructs that carry the name behind the name of their service. */
+      readonly near: readonly JsiiType[];
     }
   | { readonly kind: "ambiguous"; readonly candidates: readonly JsiiType[] }
-  | { readonly kind: "missing"; readonly suggestions: readonly JsiiType[] };
+  | {
+      readonly kind: "missing";
+      /** Import path of the known namespace that the query names. */
+      readonly namespace?: string;
+      readonly suggestions: readonly JsiiType[];
+    };
 
 export interface Inherited<T> {
   readonly member: T;
@@ -36,6 +43,8 @@ export class Library {
   public readonly data: LookupData;
   private readonly byFqn = new Map<string, JsiiType>();
   private readonly serviceByFile = new Map<string, string>();
+  /** Normalized label and module names by service label. */
+  private readonly serviceNames = new Map<string, readonly string[]>();
   private readonly submodules: readonly string[];
   private readonly framework: ReadonlySet<JsiiType>;
 
@@ -49,7 +58,8 @@ export class Library {
     for (const type of [...Object.values(data.externalTypes), ...this.types]) {
       this.byFqn.set(type.fqn, type);
     }
-    for (const { label, files } of data.services) {
+    for (const { label, modules, files } of data.services) {
+      this.serviceNames.set(label, [label, ...modules].map(normalize));
       files.forEach((file) => this.serviceByFile.set(file, label));
     }
     this.framework = new Set(
@@ -84,6 +94,14 @@ export class Library {
     return this.data.aliases
       .filter((alias) => this.aliasExposes(alias, type))
       .map((alias) => `${alias.importPath}.${type.name}`);
+  }
+
+  /** Import path below the given namespace if that exposes the type. */
+  public importPathIn(namespace: string | undefined, type: JsiiType): string {
+    const wanted = `${namespace}.${type.name}`;
+    return this.aliasesOf(type).includes(wanted)
+      ? wanted
+      : this.importPath(type.fqn);
   }
 
   /** Import paths of the category namespaces. */
@@ -126,9 +144,9 @@ export class Library {
     if (wanted === "") {
       return [];
     }
-    const names = this.data.services.map(({ label, modules }) => ({
+    const names = [...this.serviceNames].map(([label, all]) => ({
       label,
-      names: [normalize(label), ...modules.map(normalize)],
+      names: all,
     }));
     const exact = names.filter((s) => s.names.includes(wanted));
     const matching =
@@ -139,32 +157,69 @@ export class Library {
   }
 
   /**
-   * Finds a type by name, import path, fqn or service alias. An exact-case
-   * match takes precedence over a case-insensitive one, and a construct over
-   * helpers of the same name.
+   * Finds a type by name, import path, fqn or service alias. A namespace in
+   * the query takes precedence over other paths with the same ending, an
+   * exact-case match over a case-insensitive one, and a construct over helpers
+   * of the same name.
    */
   public resolve(query: string): Resolution {
     // A fqn is complete: `lib.Errors` must not match `lib.aws.compute.Errors`.
     const byFqn = this.get(query);
     if (byFqn && this.types.includes(byFqn)) {
-      return { kind: "found", type: byFqn, others: [] };
+      return { kind: "found", type: byFqn, others: [], near: [] };
     }
     const wanted = this.importPath(query);
+    const qualifier = wanted.split(".").slice(0, -1).join(".");
+    const namespace = this.typesInNamespace(qualifier);
+    return (
+      (namespace && this.find(wanted, namespace.types)) ??
+      this.find(wanted, this.types) ?? {
+        kind: "missing",
+        namespace: namespace?.importPath,
+        suggestions: this.suggest(wanted, new Set(namespace?.types)),
+      }
+    );
+  }
+
+  private find(
+    wanted: string,
+    types: readonly JsiiType[],
+  ): Resolution | undefined {
     for (const fold of [(s: string) => s, (s: string) => s.toLowerCase()]) {
-      const candidates = this.types.filter((type) =>
+      const candidates = types.filter((type) =>
         this.isNamed(type, fold(wanted), fold),
       );
       const constructs = candidates.filter((type) => this.isConstruct(type));
       const [type] = candidates.length === 1 ? candidates : constructs;
       if (candidates.length === 1 || constructs.length === 1) {
         const others = this.rank(candidates.filter((other) => other !== type));
-        return { kind: "found", type, others };
+        const near = wanted.includes(".") ? [] : this.nearMatches(type);
+        return { kind: "found", type, others, near };
       }
       if (candidates.length > 1) {
         return { kind: "ambiguous", candidates: this.rank(candidates) };
       }
     }
-    return { kind: "missing", suggestions: this.suggest(wanted) };
+    return undefined;
+  }
+
+  /** Constructs of other services named `<Service><name of the type>`. */
+  private nearMatches(type: JsiiType): JsiiType[] {
+    const service = this.serviceOf(type);
+    return this.rank(
+      this.types.filter(
+        (other) =>
+          this.serviceOf(other) !== service &&
+          this.isConstruct(other) &&
+          this.hasServicePrefix(other, normalize(type.name)),
+      ),
+    );
+  }
+
+  /** Whether the type is called `name` behind the name of its own service. */
+  private hasServicePrefix(type: JsiiType, name: string): boolean {
+    const services = this.serviceNames.get(this.serviceOf(type) ?? "") ?? [];
+    return services.some((s) => normalize(type.name) === `${s}${name}`);
   }
 
   public isStruct(type: JsiiType | undefined): boolean {
@@ -291,15 +346,13 @@ export class Library {
     );
   }
 
-  /** Similar names; constructs and types of the queried namespace go first. */
-  private suggest(query: string): JsiiType[] {
-    const path = query.split(".");
-    const wanted = normalize(path.pop() ?? "");
+  /** Similar names; types of the queried namespace go first, then constructs. */
+  private suggest(query: string, inside: ReadonlySet<JsiiType>): JsiiType[] {
+    const wanted = normalize(query.split(".").pop() ?? "");
     if (wanted === "") {
       return [];
     }
-    const near = new Set(this.typesInNamespace(path.join("."))?.types);
-    return this.types
+    const ranked = this.types
       .flatMap((type) => {
         const name = normalize(type.name);
         const distance = editDistance(wanted, name);
@@ -310,9 +363,8 @@ export class Library {
           return [];
         }
         const score =
-          Math.min(distance, 3) +
-          this.weight(type) +
-          (near.size > 0 && !near.has(type) ? 4 : 0);
+          (this.hasServicePrefix(type, wanted) ? 0 : Math.min(distance, 3)) +
+          this.weight(type);
         return [{ type, score, distance }];
       })
       .sort(
@@ -320,7 +372,12 @@ export class Library {
           a.score - b.score ||
           a.distance - b.distance ||
           compare(a.type.fqn, b.type.fqn),
-      )
+      );
+    const near = ranked.filter(({ type }) => inside.has(type));
+    const far = ranked.filter(({ type }) => !inside.has(type));
+    // The exact name in another namespace must not fall off a full list.
+    const reserved = far[0]?.distance === 0 ? 1 : 0;
+    return [...near.slice(0, MAX_SUGGESTIONS - reserved), ...far]
       .slice(0, MAX_SUGGESTIONS)
       .map(({ type }) => type);
   }
