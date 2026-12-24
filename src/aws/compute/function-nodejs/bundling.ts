@@ -1,5 +1,6 @@
 // https://github.com/aws/aws-cdk/blob/v2.186.0/packages/aws-cdk-lib/aws-lambda-nodejs/lib/bundling.ts
 
+import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { BUNDLING_INPUT_DIR, BUNDLING_OUTPUT_DIR } from "@cdktn/bundler-docker";
@@ -26,6 +27,36 @@ import type {
   IAssetBundler,
   BundleOptions,
 } from "../../../bundling";
+
+/**
+ * TERRACONSTRUCTS DEVIATION: bundling runs outside the project, so pnpm cannot
+ * find the project's `packageManager` by walking up. Every nested install path
+ * must forward it (https://github.com/TerraConstructs/base/issues/199).
+ *
+ * Returns the `packageManager` declared next to the lock file, for pnpm only.
+ * Yarn Berry would also need the project's `.yarnrc.yml`: without it, it falls
+ * back to Plug'n'Play and the asset ships without `node_modules`.
+ */
+function forwardedPackageManager(depsLockFilePath: string): string | undefined {
+  if (path.basename(depsLockFilePath) !== LockFile.PNPM) {
+    return undefined;
+  }
+  try {
+    const { packageManager } = JSON.parse(
+      fs.readFileSync(
+        path.join(path.dirname(depsLockFilePath), "package.json"),
+        "utf8",
+      ),
+    );
+    // Corepack refuses to run pnpm under another tool's `packageManager`.
+    return typeof packageManager === "string" &&
+      packageManager.startsWith("pnpm@")
+      ? packageManager
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const ESBUILD_MAJOR_VERSION = "0";
 const ESBUILD_DEFAULT_VERSION = "0.21";
@@ -443,6 +474,10 @@ export class Bundling implements IAssetBundler {
         this.relativeDepsLockFilePath ?? this.packageManager.lockFile,
       );
 
+      const packageManager = forwardedPackageManager(
+        this.props.depsLockFilePath,
+      );
+
       const isPnpm = this.packageManager.lockFile === LockFile.PNPM;
       const isBun =
         this.packageManager.lockFile === LockFile.BUN ||
@@ -458,6 +493,7 @@ export class Bundling implements IAssetBundler {
           : "", // Ensure node_modules directory is installed locally by creating local 'pnpm-workspace.yaml' file
         osCommand.writeJson(pathJoin(options.outputDir, "package.json"), {
           dependencies,
+          ...(packageManager ? { packageManager } : {}),
         }),
         osCommand.copy(
           lockFilePath,
@@ -465,12 +501,27 @@ export class Bundling implements IAssetBundler {
         ),
         osCommand.changeDirectory(options.outputDir),
         this.packageManager.installCommand.join(" "),
+        packageManager
+          ? osCommand.writeJson(pathJoin(options.outputDir, "package.json"), {
+              dependencies,
+            })
+          : "", // Keep 'packageManager' out of the shipped package.json and asset hash
         isPnpm
           ? osCommand.remove(
               pathJoin(options.outputDir, "node_modules", ".modules.yaml"),
               true,
             )
           : "", // Remove '.modules.yaml' file which changes on each deployment
+        isPnpm
+          ? osCommand.remove(
+              pathJoin(
+                options.outputDir,
+                "node_modules",
+                ".pnpm-workspace-state-v1.json",
+              ),
+              true,
+            )
+          : "", // Embeds a timestamp and the output path, so it is not reproducible
         isBun
           ? osCommand.removeDir(
               pathJoin(options.outputDir, "node_modules", ".cache"),

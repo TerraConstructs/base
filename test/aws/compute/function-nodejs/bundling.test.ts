@@ -912,6 +912,10 @@ test("esbuild bundling with projectRoot", () => {
 test("esbuild bundling with projectRoot and externals and dependencies", () => {
   const repoRoot = path.join(__dirname, "..", "..", "..", "..");
   const packageLock = path.join(repoRoot, "pnpm-lock.yaml");
+  // TERRACONSTRUCTS DEVIATION: the pinned pnpm is forwarded to the nested install.
+  const repoPackageManager = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"),
+  ).packageManager;
   Bundling.bundle(stack, {
     entry: __filename,
     projectRoot: repoRoot,
@@ -933,11 +937,13 @@ test("esbuild bundling with projectRoot and externals and dependencies", () => {
         [
           `esbuild --bundle "/asset-input/test/aws/compute/function-nodejs/bundling.test.ts" --target=${STANDARD_TARGET} --platform=node --outfile="/asset-output/index.js" --external:abc --external:delay`,
           `echo '' > "/asset-output/pnpm-workspace.yaml"`,
-          `echo '{"dependencies":{"delay":"^${delayVersion}"}}' > "/asset-output/package.json"`,
+          `echo '{"dependencies":{"delay":"^${delayVersion}"},"packageManager":"${repoPackageManager}"}' > "/asset-output/package.json"`,
           'cp "/asset-input/pnpm-lock.yaml" "/asset-output/pnpm-lock.yaml"',
           'cd "/asset-output"',
           "pnpm install --config.node-linker=hoisted --config.package-import-method=clone-or-copy --no-prefer-frozen-lockfile",
+          `echo '{"dependencies":{"delay":"^${delayVersion}"}}' > "/asset-output/package.json"`,
           'rm -f "/asset-output/node_modules/.modules.yaml"',
+          'rm -f "/asset-output/node_modules/.pnpm-workspace-state-v1.json"',
         ].join(" && "),
       ],
     }),
@@ -1408,4 +1414,124 @@ test("Docker bundles with different mounts do not share a build", () => {
     keyFor({ volumesFrom: ["777f7dc92da7"] }),
   ];
   expect(new Set(keys).size).toBe(keys.length);
+});
+
+// TerraConstructs-only, no upstream counterpart: https://github.com/TerraConstructs/base/issues/199
+describe("nested install package manager", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "nodemodules-pm-"));
+    fs.writeFileSync(path.join(dir, "pnpm-lock.yaml"), "");
+    fs.writeFileSync(path.join(dir, "index.ts"), "");
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  function bundleCommand(
+    entryFile = "index.ts",
+    lockFile = "pnpm-lock.yaml",
+  ): string {
+    Bundling.bundle(stack, {
+      entry: path.join(dir, entryFile),
+      projectRoot: dir,
+      depsLockFilePath: path.join(dir, lockFile),
+      runtime: STANDARD_RUNTIME,
+      architecture: Architecture.X86_64,
+      nodeModules: ["delay"],
+      forceDockerBundling: true,
+    });
+    const options = (Code.fromAsset as jest.Mock).mock.calls.pop()[1];
+    return options.bundler.command[2];
+  }
+
+  test("forwards the lockfile directory's packageManager to the generated package.json", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        packageManager: "pnpm@9.15.4",
+        dependencies: { delay: "^5.0.0" },
+      }),
+    );
+    expect(bundleCommand()).toContain(
+      `echo '{"dependencies":{"delay":"^5.0.0"},"packageManager":"pnpm@9.15.4"}' > "/asset-output/package.json"`,
+    );
+  });
+
+  test("in a workspace, takes packageManager from the lockfile's directory and dependencies from the entry's", () => {
+    const child = path.join(dir, "packages", "fn");
+    fs.mkdirSync(child, { recursive: true });
+    fs.writeFileSync(path.join(child, "index.ts"), "");
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ packageManager: "pnpm@9.15.4" }),
+    );
+    fs.writeFileSync(
+      path.join(child, "package.json"),
+      JSON.stringify({
+        packageManager: "pnpm@10.34.0",
+        dependencies: { delay: "^5.0.0" },
+      }),
+    );
+    expect(bundleCommand("packages/fn/index.ts")).toContain(
+      `echo '{"dependencies":{"delay":"^5.0.0"},"packageManager":"pnpm@9.15.4"}' > "/asset-output/package.json"`,
+    );
+  });
+
+  test.each([
+    ["yarn.lock", "yarn@4.5.0"],
+    ["package-lock.json", "npm@10.9.0"],
+    ["bun.lock", "bun@1.4.4"],
+  ])("does not forward packageManager for %s", (lockFile, packageManager) => {
+    fs.writeFileSync(path.join(dir, lockFile), "");
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ packageManager, dependencies: { delay: "^5.0.0" } }),
+    );
+    expect(bundleCommand("index.ts", lockFile)).not.toContain("packageManager");
+  });
+
+  test("rewrites package.json without packageManager after the install", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        packageManager: "pnpm@9.15.4",
+        dependencies: { delay: "^5.0.0" },
+      }),
+    );
+    const cmd = bundleCommand();
+    const rewrite = `echo '{"dependencies":{"delay":"^5.0.0"}}' > "/asset-output/package.json"`;
+    expect(cmd.indexOf(rewrite)).toBeGreaterThan(cmd.indexOf("pnpm install"));
+  });
+
+  test("omits packageManager when the project does not declare one", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ dependencies: { delay: "^5.0.0" } }),
+    );
+    expect(bundleCommand()).toContain(
+      `echo '{"dependencies":{"delay":"^5.0.0"}}' > "/asset-output/package.json"`,
+    );
+  });
+
+  test("does not forward a packageManager naming a different tool than the lockfile", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        packageManager: "yarn@4.5.0",
+        dependencies: { delay: "^5.0.0" },
+      }),
+    );
+    expect(bundleCommand()).toContain(
+      `echo '{"dependencies":{"delay":"^5.0.0"}}' > "/asset-output/package.json" && cp`,
+    );
+  });
+
+  test("removes the pnpm state file that is not reproducible", () => {
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ dependencies: { delay: "^5.0.0" } }),
+    );
+    expect(bundleCommand()).toContain(
+      'rm -f "/asset-output/node_modules/.pnpm-workspace-state-v1.json"',
+    );
+  });
 });
