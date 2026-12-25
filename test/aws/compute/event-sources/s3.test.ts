@@ -119,6 +119,42 @@ describe("S3EventSource", () => {
     // );
   });
 
+  // https://github.com/TerraConstructs/base/issues/211
+  test.each([undefined, []])(
+    "subscribes to all objects when filters is %p",
+    (filters) => {
+      const fn = new TestFunction(stack, "Fn");
+      const bucket = new storage.Bucket(stack, "B");
+
+      fn.addEventSource(
+        new compute.sources.S3EventSource(bucket, {
+          events: [
+            storage.EventType.OBJECT_CREATED,
+            storage.EventType.OBJECT_REMOVED,
+          ],
+          filters,
+        }),
+      );
+
+      const template = new Template(stack);
+      const [notification] = template.resourceTypeArray(
+        s3BucketNotification.S3BucketNotification,
+      ) as any[];
+      expect(notification.lambda_function).toEqual([
+        {
+          events: ["s3:ObjectCreated:*"],
+          lambda_function_arn: stack.resolve(fn.functionArn),
+        },
+        {
+          events: ["s3:ObjectRemoved:*"],
+          lambda_function_arn: stack.resolve(fn.functionArn),
+        },
+      ]);
+      // one permission covers every event of the bucket
+      template.resourceCountIs(lambdaPermission.LambdaPermission, 1);
+    },
+  );
+
   // test("test S3EventSource with IBucket", () => {
   //   // GIVEN
   //   const fn = new TestFunction(spec, "Fn");

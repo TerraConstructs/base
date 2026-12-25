@@ -1,8 +1,16 @@
+import {
+  lambdaPermission,
+  s3BucketNotification,
+  sqsQueuePolicy,
+} from "@cdktn/provider-aws";
 import { App, HttpBackend, Testing } from "cdktn";
 import "cdktn/lib/testing/adapters/jest";
 import { AwsStack } from "../../../src/aws/aws-stack";
+import * as compute from "../../../src/aws/compute";
 import * as iam from "../../../src/aws/iam";
+import * as notify from "../../../src/aws/notify";
 import * as storage from "../../../src/aws/storage";
+import { Template } from "../../assertions";
 
 const gridBackendConfig = {
   address: "http://localhost:3000",
@@ -435,6 +443,106 @@ describe("notification", () => {
     //     { suffix: ".zip" },
     //   ),
     // ).toThrow(/suffix rule/);
+  });
+
+  // https://github.com/TerraConstructs/base/issues/211
+  describe("without filters", () => {
+    function notificationOf(template: Template) {
+      const [notification] = template.resourceTypeArray(
+        s3BucketNotification.S3BucketNotification,
+      ) as any[];
+      return notification;
+    }
+
+    test.each([
+      ["addObjectCreatedNotification", "s3:ObjectCreated:*"],
+      ["addObjectRemovedNotification", "s3:ObjectRemoved:*"],
+    ] as const)("%s subscribes a function to all objects", (method, event) => {
+      const bucket = new storage.Bucket(stack, "MyBucket");
+      const fn = new compute.LambdaFunction(stack, "Fn", {
+        code: compute.Code.fromInline("exports.handler = async () => {};"),
+        handler: "index.handler",
+        runtime: compute.Runtime.NODEJS_LATEST,
+      });
+
+      bucket[method](new storage.targets.FunctionDestination(fn));
+
+      const template = new Template(stack);
+      expect(notificationOf(template).lambda_function).toEqual([
+        {
+          events: [event],
+          lambda_function_arn: stack.resolve(fn.functionArn),
+        },
+      ]);
+      template.expect.toHaveResourceWithProperties(
+        lambdaPermission.LambdaPermission,
+        {
+          action: "lambda:InvokeFunction",
+          principal: "s3.amazonaws.com",
+          source_arn: stack.resolve(bucket.bucketArn),
+        },
+      );
+      expect(notificationOf(template).depends_on).toEqual([
+        expect.stringMatching(/^aws_lambda_permission\./),
+      ]);
+    });
+
+    test("subscribes a queue to all objects", () => {
+      const bucket = new storage.Bucket(stack, "MyBucket");
+      const queue = new notify.Queue(stack, "Queue");
+
+      bucket.addEventNotification(
+        storage.EventType.OBJECT_CREATED,
+        new storage.targets.QueueDestination(queue),
+      );
+
+      const template = new Template(stack);
+      expect(notificationOf(template).queue).toEqual([
+        {
+          events: ["s3:ObjectCreated:*"],
+          queue_arn: stack.resolve(queue.queueArn),
+        },
+      ]);
+      template.resourceCountIs(sqsQueuePolicy.SqsQueuePolicy, 1);
+      expect(notificationOf(template).depends_on).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^aws_sqs_queue_policy\./),
+        ]),
+      );
+    });
+
+    // there is no SNS destination yet (see storage.targets), so use a stub.
+    test("subscribes a topic to all objects", () => {
+      const bucket = new storage.Bucket(stack, "MyBucket");
+
+      bucket.addEventNotification(storage.EventType.OBJECT_CREATED, {
+        bind: () => ({
+          arn: "ARN",
+          type: storage.BucketNotificationDestinationType.TOPIC,
+        }),
+      });
+
+      expect(notificationOf(new Template(stack)).topic).toEqual([
+        { events: ["s3:ObjectCreated:*"], topic_arn: "ARN" },
+      ]);
+    });
+  });
+
+  test("binds the destination once when multiple filters are given", () => {
+    const bucket = new storage.Bucket(stack, "MyBucket");
+    const bind = jest.fn(() => ({
+      arn: "ARN",
+      type: storage.BucketNotificationDestinationType.TOPIC,
+    }));
+
+    bucket.addEventNotification(
+      storage.EventType.OBJECT_CREATED,
+      { bind },
+      { prefix: "images/" },
+      { prefix: "archive/" },
+    );
+
+    expect(bind).toHaveBeenCalledTimes(1);
   });
 
   test("EventBridge notification resource", () => {
