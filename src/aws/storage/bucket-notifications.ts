@@ -56,7 +56,7 @@ export class BucketNotifications extends AwsConstructBase {
    *
    * @param event The type of event
    * @param target The target construct
-   * @param filters A set of S3 key filters
+   * @param filters A set of S3 key filters. If omitted, the target is notified for all objects.
    */
   public addNotification(
     event: EventType,
@@ -64,10 +64,25 @@ export class BucketNotifications extends AwsConstructBase {
     ...filters: NotificationKeyFilter[]
   ) {
     const resource = this.createResourceOnce();
+
+    // resolve target. this also provides an opportunity for the target to e.g. update
+    // policies to allow this notification to happen.
+    const targetProps = target.bind(this, this.bucket);
+
+    // if the target specifies any dependencies, add them here.
+    // for example, the SNS topic policy must be created /before/ the notification resource.
+    // otherwise, S3 won't be able to confirm the subscription.
+    if (targetProps.dependencies) {
+      resource.node.addDependency(...targetProps.dependencies);
+    }
+
     // TODO: Seems Terraform provider does not have limitations on prefix and suffix?
     // let hasPrefix = false;
     // let hasSuffix = false;
-    for (const filter of filters) {
+    // each filter renders its own configuration; no filters means all objects.
+    const keyFilters: NotificationKeyFilter[] =
+      filters.length > 0 ? filters : [{}];
+    for (const filter of keyFilters) {
       // if (!filter.suffix && !filter.prefix) {
       //   throw new Error(
       //     "NotificationKeyFilter must specify `prefix` and/or `suffix`",
@@ -89,22 +104,12 @@ export class BucketNotifications extends AwsConstructBase {
       //   }
       //   hasPrefix = true;
       // }
-      // resolve target. this also provides an opportunity for the target to e.g. update
-      // policies to allow this notification to happen.
-      const targetProps = target.bind(this, this.bucket);
       const commonConfig: CommonConfiguration = {
         events: [event],
         id: filter.id,
         filterPrefix: filter.prefix,
         filterSuffix: filter.suffix,
       };
-
-      // if the target specifies any dependencies, add them here.
-      // for example, the SNS topic policy must be created /before/ the notification resource.
-      // otherwise, S3 won't be able to confirm the subscription.
-      if (targetProps.dependencies) {
-        resource.node.addDependency(...targetProps.dependencies);
-      }
 
       // based on the target type, add the the correct configurations array
       switch (targetProps.type) {

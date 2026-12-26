@@ -666,15 +666,19 @@ export interface IBucket extends IAwsConstruct {
    * @param filters S3 object key filter rules to determine which objects
    * trigger this event. Each filter must include a `prefix` and/or `suffix`
    * that will be matched against the s3 object key. Refer to the S3 Developer Guide
-   * for details about allowed filter rules.
+   * for details about allowed filter rules. If omitted, the destination is
+   * notified for all objects.
    *
    * @see https://docs.aws.amazon.com/AmazonS3/latest/dev/NotificationHowTo.html#notification-how-to-filtering
    *
    * @example
    *
-   *    declare const myLambda: lambda.Function;
-   *    const bucket = new s3.Bucket(this, 'MyBucket');
-   *    bucket.addEventNotification(s3.EventType.OBJECT_CREATED, new s3n.LambdaDestination(myLambda), {prefix: 'home/myusername/*'})
+   *    declare const myLambda: compute.IFunction;
+   *    const bucket = new storage.Bucket(this, "MyBucket");
+   *    // only objects under a prefix
+   *    bucket.addEventNotification(storage.EventType.OBJECT_CREATED, new storage.targets.FunctionDestination(myLambda), { prefix: "home/myusername/" });
+   *    // no filters: all objects
+   *    bucket.addObjectRemovedNotification(new storage.targets.FunctionDestination(myLambda));
    *
    * @see
    * https://docs.aws.amazon.com/AmazonS3/latest/dev/NotificationHowTo.html
@@ -688,10 +692,11 @@ export interface IBucket extends IAwsConstruct {
   /**
    * Subscribes a destination to receive notifications when an object is
    * created in the bucket. This is identical to calling
-   * `onEvent(s3.EventType.OBJECT_CREATED)`.
+   * `addEventNotification(storage.EventType.OBJECT_CREATED, ...)`.
    *
-   * @param dest The notification destination (see onEvent)
-   * @param filters Filters (see onEvent)
+   * @param dest The notification destination (see addEventNotification)
+   * @param filters S3 object key filter rules (see addEventNotification). If
+   * omitted, the destination is notified for all objects.
    */
   addObjectCreatedNotification(
     dest: IBucketNotificationDestination,
@@ -701,10 +706,11 @@ export interface IBucket extends IAwsConstruct {
   /**
    * Subscribes a destination to receive notifications when an object is
    * removed from the bucket. This is identical to calling
-   * `onEvent(EventType.OBJECT_REMOVED)`.
+   * `addEventNotification(storage.EventType.OBJECT_REMOVED, ...)`.
    *
-   * @param dest The notification destination (see onEvent)
-   * @param filters Filters (see onEvent)
+   * @param dest The notification destination (see addEventNotification)
+   * @param filters S3 object key filter rules (see addEventNotification). If
+   * omitted, the destination is notified for all objects.
    */
   addObjectRemovedNotification(
     dest: IBucketNotificationDestination,
@@ -1015,15 +1021,19 @@ export abstract class BucketBase extends AwsConstructBase implements IBucket {
    * @param filters S3 object key filter rules to determine which objects
    * trigger this event. Each filter must include a `prefix` and/or `suffix`
    * that will be matched against the s3 object key. Refer to the S3 Developer Guide
-   * for details about allowed filter rules.
+   * for details about allowed filter rules. If omitted, the destination is
+   * notified for all objects.
    *
    * @see https://docs.aws.amazon.com/AmazonS3/latest/dev/NotificationHowTo.html#notification-how-to-filtering
    *
    * @example
    *
-   *    declare const myFunction: compute.Function;
-   *    const bucket = new storage.Bucket(this, 'MyBucket');
-   *    bucket.addEventNotification(s3.EventType.OBJECT_CREATED, new s3n.LambdaDestination(myFunction), {prefix: 'home/myusername/*'});
+   *    declare const myFunction: compute.IFunction;
+   *    const bucket = new storage.Bucket(this, "MyBucket");
+   *    // only objects under a prefix
+   *    bucket.addEventNotification(storage.EventType.OBJECT_CREATED, new storage.targets.FunctionDestination(myFunction), { prefix: "home/myusername/" });
+   *    // no filters: all objects
+   *    bucket.addObjectRemovedNotification(new storage.targets.FunctionDestination(myFunction));
    *
    * @see
    * https://docs.aws.amazon.com/AmazonS3/latest/dev/NotificationHowTo.html
@@ -1074,10 +1084,11 @@ export abstract class BucketBase extends AwsConstructBase implements IBucket {
   /**
    * Subscribes a destination to receive notifications when an object is
    * created in the bucket. This is identical to calling
-   * `onEvent(EventType.OBJECT_CREATED)`.
+   * `addEventNotification(storage.EventType.OBJECT_CREATED, ...)`.
    *
-   * @param dest The notification destination (see onEvent)
-   * @param filters Filters (see onEvent)
+   * @param dest The notification destination (see addEventNotification)
+   * @param filters S3 object key filter rules (see addEventNotification). If
+   * omitted, the destination is notified for all objects.
    */
   public addObjectCreatedNotification(
     dest: IBucketNotificationDestination,
@@ -1093,10 +1104,11 @@ export abstract class BucketBase extends AwsConstructBase implements IBucket {
   /**
    * Subscribes a destination to receive notifications when an object is
    * removed from the bucket. This is identical to calling
-   * `onEvent(EventType.OBJECT_REMOVED)`.
+   * `addEventNotification(storage.EventType.OBJECT_REMOVED, ...)`.
    *
-   * @param dest The notification destination (see onEvent)
-   * @param filters Filters (see onEvent)
+   * @param dest The notification destination (see addEventNotification)
+   * @param filters S3 object key filter rules (see addEventNotification). If
+   * omitted, the destination is notified for all objects.
    */
   public addObjectRemovedNotification(
     dest: IBucketNotificationDestination,

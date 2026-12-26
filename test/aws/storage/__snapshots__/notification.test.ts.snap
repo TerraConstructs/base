@@ -106,7 +106,15 @@ exports[`notification when notification is added a custom s3 bucket notification
     "aws_s3_bucket_notification": {
       "MyBucket_Notifications_46AC0CD2": {
         "bucket": "\${aws_s3_bucket.MyBucket_F68F3FF0.bucket}",
-        "eventbridge": false
+        "eventbridge": false,
+        "topic": [
+          {
+            "events": [
+              "s3:ObjectCreated:*"
+            ],
+            "topic_arn": "ARN"
+          }
+        ]
       }
     }
   },
