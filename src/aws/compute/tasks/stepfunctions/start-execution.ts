@@ -179,7 +179,9 @@ export class StepFunctionsStartExecution extends compute.TaskStateBase {
     } else {
       input = this.props.input
         ? this.props.input.value
-        : compute.TaskInput.fromJsonPathAt("$").value;
+        : queryLanguage === compute.QueryLanguage.JSONATA
+          ? "{% $states.input %}"
+          : compute.TaskInput.fromJsonPathAt("$").value;
     }
 
     return {

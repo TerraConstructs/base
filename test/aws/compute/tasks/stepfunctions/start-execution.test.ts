@@ -405,3 +405,20 @@ test("Execute State Machine - Associate With Parent - Input Provided - JSONata",
     },
   });
 });
+
+test("Execute State Machine - JSONata default Input uses $states.input", () => {
+  const task = StepFunctionsStartExecution.jsonata(stack, "ChildTask", {
+    stateMachine: child,
+  });
+
+  new compute.StateMachine(stack, "ParentStateMachine", {
+    definitionBody: compute.DefinitionBody.fromChainable(task),
+  });
+
+  expect(stack.resolve(task.toStateJson())).toMatchObject({
+    QueryLanguage: "JSONata",
+    Arguments: {
+      Input: "{% $states.input %}",
+    },
+  });
+});
