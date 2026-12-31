@@ -1298,6 +1298,44 @@ describe("parameter", () => {
     );
   });
 
+  test("fromStringParameterArn preserves path for hierarchical parameter names", () => {
+    const param = StringParameter.fromStringParameterArn(
+      stack,
+      "HierarchicalParam",
+      "arn:aws:ssm:us-east-1:123456789012:parameter/my-app/token",
+    );
+
+    expect(param.parameterName).toEqual("/my-app/token");
+    expect(param.parameterArn).toEqual(
+      "arn:aws:ssm:us-east-1:123456789012:parameter/my-app/token",
+    );
+    Template.synth(stack).toHaveDataSourceWithProperties(
+      dataAwsSsmParameter.DataAwsSsmParameter,
+      {
+        name: "/my-app/token",
+      },
+    );
+  });
+
+  test("fromStringParameterArn strips leading slash for simple parameter names", () => {
+    const param = StringParameter.fromStringParameterArn(
+      stack,
+      "SimpleParam",
+      "arn:aws:ssm:us-east-1:123456789012:parameter/token",
+    );
+
+    expect(param.parameterName).toEqual("token");
+    expect(param.parameterArn).toEqual(
+      "arn:aws:ssm:us-east-1:123456789012:parameter/token",
+    );
+    Template.synth(stack).toHaveDataSourceWithProperties(
+      dataAwsSsmParameter.DataAwsSsmParameter,
+      {
+        name: "token",
+      },
+    );
+  });
+
   // test("When a parameter name contains a CFn intrinsic, use dynamic reference instead", () => {
   //   // WHEN
   //   const param = StringParameter.fromStringParameterAttributes(
