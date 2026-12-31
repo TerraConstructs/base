@@ -529,6 +529,38 @@ describe("vpc from lookup", () => {
 
       restoreContextProvider(previous);
     });
+
+    test("isDefault fallback creates default public subnet data sources per AZ usable by Instance", () => {
+      const stack = new AwsStack(undefined, undefined, {
+        providerConfig: { region: "us-east-1" },
+      });
+
+      const vpc = Vpc.fromLookup(stack, "DefaultVpc", { isDefault: true });
+
+      expect(vpc.publicSubnets).toHaveLength(2);
+      const selected = vpc.selectSubnets({
+        subnetType: SubnetType.PUBLIC,
+      });
+      expect(selected.subnetIds).toHaveLength(2);
+
+      const t = new Template(stack);
+      t.expect.toHaveDataSourceWithProperties(dataAwsSubnet.DataAwsSubnet, {
+        default_for_az: true,
+        vpc_id: stack.resolve(vpc.vpcId),
+      });
+    });
+
+    test("non-default fallback lookup throws a clear error pointing to fromVpcAttributes when selecting subnets", () => {
+      const stack = new AwsStack(undefined, undefined, {
+        providerConfig: { region: "us-east-1" },
+      });
+
+      const vpc = Vpc.fromLookup(stack, "CustomVpc", { vpcId: "vpc-custom" });
+
+      expect(() =>
+        vpc.selectSubnets({ subnetType: SubnetType.PUBLIC }),
+      ).toThrow(/Vpc\.fromVpcAttributes\(\)/);
+    });
   });
 });
 
