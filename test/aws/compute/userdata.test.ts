@@ -856,4 +856,77 @@ describe("user data", () => {
       },
     );
   });
+
+  test("forLinux honors gzip and base64Encode options", () => {
+    const userData = ec2.UserData.forLinux({
+      gzip: false,
+      base64Encode: false,
+    });
+    userData.addCommands("echo hi");
+    userData.render(stack);
+
+    Template.synth(stack).toHaveDataSourceWithProperties(
+      dataCloudinitConfig.DataCloudinitConfig,
+      {
+        gzip: false,
+        base64_encode: false,
+      },
+    );
+  });
+
+  test("forWindows honors gzip and base64Encode options", () => {
+    const userData = ec2.UserData.forWindows({
+      gzip: false,
+      base64Encode: false,
+    });
+    userData.addCommands("echo hi");
+    userData.render(stack);
+
+    Template.synth(stack).toHaveDataSourceWithProperties(
+      dataCloudinitConfig.DataCloudinitConfig,
+      {
+        gzip: false,
+        base64_encode: false,
+      },
+    );
+  });
+
+  test("forLinux and forWindows reject base64Encode: false when gzip defaults to true", () => {
+    expect(() => ec2.UserData.forLinux({ base64Encode: false })).toThrow(
+      /Cannot disable base64 encoding if gzip is enabled/,
+    );
+    expect(() => ec2.UserData.forWindows({ base64Encode: false })).toThrow(
+      /Cannot disable base64 encoding if gzip is enabled/,
+    );
+  });
+
+  test("Instance uses userData when base64Encode is false", () => {
+    const vpc = new ec2.Vpc(stack, "Vpc");
+    const userData = ec2.UserData.forLinux({
+      gzip: false,
+      base64Encode: false,
+    });
+    userData.addCommands("echo hi");
+
+    new ec2.Instance(stack, "Instance", {
+      vpc,
+      instanceType: ec2.InstanceType.of(
+        ec2.InstanceClass.T3,
+        ec2.InstanceSize.MICRO,
+      ),
+      machineImage: ec2.MachineImage.latestAmazonLinux2(),
+      userData,
+    });
+
+    const synthesized = JSON.parse(Testing.synth(stack));
+    const instances = Object.values(
+      synthesized.resource.aws_instance as Record<
+        string,
+        Record<string, unknown>
+      >,
+    );
+    expect(instances).toHaveLength(1);
+    expect(instances[0].user_data).toBeDefined();
+    expect(instances[0].user_data_base64).toBeUndefined();
+  });
 });

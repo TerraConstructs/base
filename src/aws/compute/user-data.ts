@@ -184,18 +184,15 @@ export abstract class UserData {
   public abstract readonly contentType?: string;
   public abstract readonly filename?: string;
 
-  protected readonly base64Encode: boolean | IResolvable;
+  public readonly base64Encode: boolean | IResolvable;
   protected readonly gzip: boolean | IResolvable;
 
   constructor(userdataOptions: UserDataCommon = {}) {
-    if (
-      userdataOptions.base64Encode === false &&
-      userdataOptions.gzip === true
-    ) {
-      throw new Error("Cannot disable base64 encoding if gzip is enabled");
-    }
     this.base64Encode = userdataOptions.base64Encode ?? true;
     this.gzip = userdataOptions.gzip ?? true;
+    if (this.base64Encode === false && this.gzip === true) {
+      throw new Error("Cannot disable base64 encoding if gzip is enabled");
+    }
   }
 
   /**
@@ -242,7 +239,7 @@ class LinuxUserData extends UserData {
   public readonly filename?: string;
 
   constructor(props: LinuxUserDataOptions = {}) {
-    super();
+    super(props);
     this.shebang = props.shebang ?? "#!/bin/bash";
     this.contentType = props.contentType;
     this.filename = props.filename;
@@ -336,7 +333,7 @@ class WindowsUserData extends UserData {
   private readonly persist: boolean;
 
   constructor(props: WindowsUserDataOptions = {}) {
-    super();
+    super(props);
     this.persist = props.persist ?? false;
     this.contentType = props.contentType;
     this.filename = props.filename;
