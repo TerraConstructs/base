@@ -595,11 +595,12 @@ export class StringParameter extends ParameterBase implements IStringParameter {
 
     const parameterType = ParameterValueType.STRING;
 
-    const parameterName =
-      stringParameterArn
-        .split("/")
-        .pop()
-        ?.replace(/parameter\/$/, "") ?? "";
+    const parameterPath = stringParameterArn.split(":parameter")[1] ?? "";
+    const parameterName = parameterPath.startsWith("/")
+      ? parameterPath.indexOf("/", 1) !== -1
+        ? parameterPath
+        : parameterPath.slice(1)
+      : parameterPath;
     const dataSource = new dataAwsSsmParameter.DataAwsSsmParameter(
       scope,
       `${id}.Parameter`,
