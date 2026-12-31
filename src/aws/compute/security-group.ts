@@ -672,6 +672,8 @@ export class SecurityGroup extends SecurityGroupBase {
   private readonly directIngressRules: securityGroup.SecurityGroupIngress[] =
     [];
   private readonly directEgressRules: securityGroup.SecurityGroupEgress[] = [];
+  private hasStandaloneIngressRules = false;
+  private hasStandaloneEgressRules = false;
 
   /**
    * Whether to disable optimization for inline security group rules.
@@ -701,24 +703,30 @@ export class SecurityGroup extends SecurityGroupBase {
     this.securityGroup = new securityGroup.SecurityGroup(this, "Resource", {
       name: groupName,
       description: groupDescription,
-      ingress: Lazy.anyValue(
-        {
-          produce: () =>
-            this.directIngressRules.map(
-              securityGroup.securityGroupIngressToTerraform,
-            ),
+      ingress: Lazy.anyValue({
+        produce: () => {
+          if (this.directIngressRules.length === 0) {
+            return this.disableInlineRules || this.hasStandaloneIngressRules
+              ? undefined
+              : [];
+          }
+          return this.directIngressRules.map(
+            securityGroup.securityGroupIngressToTerraform,
+          );
         },
-        { omitEmptyArray: true },
-      ),
-      egress: Lazy.anyValue(
-        {
-          produce: () =>
-            this.directEgressRules.map(
-              securityGroup.securityGroupEgressToTerraform,
-            ),
+      }),
+      egress: Lazy.anyValue({
+        produce: () => {
+          if (this.directEgressRules.length === 0) {
+            return this.disableInlineRules || this.hasStandaloneEgressRules
+              ? undefined
+              : [];
+          }
+          return this.directEgressRules.map(
+            securityGroup.securityGroupEgressToTerraform,
+          );
         },
-        { omitEmptyArray: true },
-      ),
+      }),
       vpcId: props.vpc.vpcId,
     });
 
@@ -740,6 +748,7 @@ export class SecurityGroup extends SecurityGroupBase {
       !connection.canInlineRule ||
       this.disableInlineRules
     ) {
+      this.hasStandaloneIngressRules = true;
       super.addIngressRule(peer, connection, description, remoteRule);
       return;
     }
@@ -796,6 +805,7 @@ export class SecurityGroup extends SecurityGroupBase {
       !connection.canInlineRule ||
       this.disableInlineRules
     ) {
+      this.hasStandaloneEgressRules = true;
       super.addEgressRule(peer, connection, description, remoteRule);
       return;
     }
