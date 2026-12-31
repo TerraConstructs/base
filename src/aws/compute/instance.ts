@@ -688,7 +688,9 @@ export class Instance extends AwsConstructBase implements IInstance {
       associatePublicIpAddress: props.associatePublicIpAddress,
       networkInterface: networkInterfaces,
       iamInstanceProfile,
-      userDataBase64: this.userData.render(this),
+      ...(this.userData.base64Encode === false
+        ? { userData: this.userData.render(this) }
+        : { userDataBase64: this.userData.render(this) }),
       // unlike https://github.com/aws/aws-cdk/blob/v2.175.1/packages/aws-cdk-lib/aws-ec2/lib/instance.ts#L652
       userDataReplaceOnChange: props.userDataCausesReplacement ?? true,
       availabilityZone: subnet.availabilityZone,
