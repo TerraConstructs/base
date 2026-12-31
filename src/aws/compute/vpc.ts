@@ -1670,6 +1670,7 @@ export class Vpc extends VpcBase {
     }).value;
 
     const isIncomplete = attributes === undefined;
+    let hasSynthesizedSubnets = false;
     if (isIncomplete) {
       const data = new dataAwsVpc.DataAwsVpc(scope, "Data" + id, {
         region: options.region,
@@ -1679,12 +1680,42 @@ export class Vpc extends VpcBase {
         })),
       });
       const stack = AwsStack.ofAwsConstruct(scope);
+      // Resolve AZs for the looked-up region so cross-region lookups do not
+      // mix the enclosing stack region's AZs (see issue #102).
+      const availabilityZones = stack.availabilityZones(2, options.region);
+      let subnetGroups: cxapi.VpcSubnetGroup[] | undefined;
+      if (options.isDefault) {
+        hasSynthesizedSubnets = true;
+        subnetGroups = [
+          {
+            name: "Public",
+            type: cxapi.VpcSubnetGroupType.PUBLIC,
+            subnets: availabilityZones.map((az, index) => {
+              const subnetData = new dataAwsSubnet.DataAwsSubnet(
+                scope,
+                `Data${id}DefaultSubnet${index + 1}`,
+                {
+                  vpcId: data.id,
+                  availabilityZone: az,
+                  defaultForAz: true,
+                  region: options.region,
+                },
+              );
+              return {
+                subnetId: subnetData.id,
+                availabilityZone: az,
+                routeTableId: data.mainRouteTableId,
+                cidr: subnetData.cidrBlock,
+              };
+            }),
+          },
+        ];
+      }
       attributes = {
         vpcId: data.id,
         vpcCidrBlock: data.cidrBlock,
-        // Resolve AZs for the looked-up region so cross-region lookups do not
-        // mix the enclosing stack region's AZs (see issue #102).
-        availabilityZones: stack.availabilityZones(2, options.region),
+        availabilityZones,
+        subnetGroups,
         region: options.region,
       };
     }
@@ -3178,6 +3209,25 @@ class LookedUpVpc extends VpcBase {
       );
     }
     return this.cidr;
+  }
+
+  public override selectSubnets(
+    selection: SubnetSelection = {},
+  ): SelectedSubnets {
+    if (
+      this.incompleteSubnetDefinition &&
+      !selection.subnetGroupName &&
+      !selection.subnetName &&
+      this.publicSubnets.length === 0 &&
+      this.privateSubnets.length === 0 &&
+      this.isolatedSubnets.length === 0
+    ) {
+      throw new ValidationError(
+        "Vpc.fromLookup() for non-default VPCs does not discover subnets at synth time. Use Vpc.fromVpcAttributes() to supply subnet IDs explicitly, or pass { isDefault: true } for the default VPC.",
+        this,
+      );
+    }
+    return super.selectSubnets(selection);
   }
 
   private extractSubnetsOfType(

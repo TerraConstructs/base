@@ -238,7 +238,10 @@ The consumer reads the producer's backend, so both must reach that state. Circul
   you must supply.
 - `from*` imports (`Table.fromTableName`, `Queue.fromQueueArn`, ...) work as in AWS CDK.
 - `Vpc.fromLookup` creates a data source resolved at plan time. There is no `cdk.context.json`, and values
-  such as `vpc.vpcCidrBlock` are tokens at synth.
+  such as `vpc.vpcCidrBlock` are tokens at synth. When `{ isDefault: true }` is passed, TerraConstructs also
+  creates one `aws_subnet` data source (`default_for_az = true`) per availability zone as public subnets so
+  constructs like `Instance` work out of the box. For non-default VPCs that require subnet selection, use
+  `Vpc.fromVpcAttributes` to supply subnet IDs explicitly.
 
 ## Assets
 
