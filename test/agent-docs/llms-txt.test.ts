@@ -138,8 +138,9 @@ describe("renderLlmsTxt", () => {
 
   test("follows the llms.txt layout", () => {
     const { content } = render(fixture());
-    expect(content).toMatch(/^# lib\n\n> .+\n\n## Importing\n/);
+    expect(content).toMatch(/^# lib\n\n> .+\n\n## Look up an API\n/);
     expect(content.match(/^## .+$/gm)).toEqual([
+      "## Look up an API",
       "## Importing",
       "## AWS service to namespace",
       "## Common non-construct classes",
@@ -159,8 +160,18 @@ describe("renderLlmsTxt", () => {
 
   test("shows aliases in the service map only", () => {
     const { content, unmappedAliases } = render(fixture(), {}, [
-      { importPath: "aws.sqs", namespaces: [], members: ["aws.notify.Queue"] },
-      { importPath: "aws.lambda", namespaces: ["aws.compute"], members: [] },
+      {
+        importPath: "aws.sqs",
+        namespaces: [],
+        members: ["aws.notify.Queue"],
+        typeFiles: [],
+      },
+      {
+        importPath: "aws.lambda",
+        namespaces: ["aws.compute"],
+        members: [],
+        typeFiles: [],
+      },
     ]);
     expect(unmappedAliases).toEqual([]);
     expect(content).toContain(
@@ -174,7 +185,11 @@ describe("renderLlmsTxt", () => {
   });
 
   test("reports aliases that the service map does not show", () => {
-    const alias = { namespaces: [], members: ["aws.notify.QueueBase"] };
+    const alias = {
+      namespaces: [],
+      members: ["aws.notify.QueueBase"],
+      typeFiles: [],
+    };
     expect(
       render(fixture(), {}, [{ importPath: "aws.extra", ...alias }])
         .unmappedAliases,

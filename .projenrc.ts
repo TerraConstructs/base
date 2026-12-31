@@ -41,11 +41,15 @@ const testShardCount = 5;
 // The only suite that needs a live docker daemon.
 const dockerTestPath = "test/aws/compute/function-nodejs/docker.test.ts";
 
+// Keep the name in sync with API_COMMAND in projenrc/agent-docs/llms-txt.ts.
+const apiCommand = "terraconstructs-api";
+
 const project = new cdk.JsiiProject({
   name: "terraconstructs",
   npmAccess: javascript.NpmAccess.PUBLIC,
   author: "Vincent De Smet",
   authorAddress: "vincent.drl@gmail.com",
+  bin: { [apiCommand]: "lib/api-cli/main.js" },
   repositoryUrl: "https://github.com/TerraConstructs/base",
   keywords: ["terraconstructs"],
   defaultReleaseBranch: "main",
@@ -267,6 +271,14 @@ const llmsTxtTask = project.addTask("docs:llms", {
   exec: "ts-node --project projenrc/tsconfig.json projenrc/agent-docs/generate-llms-txt.ts",
 });
 project.postCompileTask.spawn(llmsTxtTask);
+// The `terraconstructs-api` command (src/api-cli) reads the shipped .jsii and
+// this file. No public module exports src/api-cli, so jsii compiles it without
+// adding it to the assembly.
+const lookupDataTask = project.addTask("docs:lookup-data", {
+  description: "Generate the data file of the terraconstructs-api command",
+  exec: "ts-node --project projenrc/tsconfig.json projenrc/agent-docs/generate-lookup-data.ts",
+});
+project.postCompileTask.spawn(lookupDataTask);
 // .npmignore is a denylist, so only the packed tarball proves what is shipped.
 project.tasks
   .tryFind("package:js")

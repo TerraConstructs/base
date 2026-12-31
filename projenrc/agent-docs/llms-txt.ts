@@ -12,6 +12,9 @@ import {
 /** File name of the index, relative to the package root. */
 export const LLMS_TXT = "llms.txt";
 
+/** Name of the `bin` entry in package.json. */
+export const API_COMMAND = "terraconstructs-api";
+
 /** Guide for readers who know AWS CDK, relative to the package root. */
 export const DIFFERENCES_DOC = "docs/aws-cdk-differences.md";
 
@@ -132,7 +135,18 @@ export function renderLlmsTxt(options: LlmsTxtOptions): LlmsTxtResult {
   const lines: string[] = [
     `# ${assembly.name}`,
     "",
-    "> AWS CDK-style L2 constructs for Terraform/OpenTofu, built on cdktn (CDK Terrain). Class and prop names mostly follow aws-cdk-lib, but the namespaces differ: find a construct below, then read only its typings file.",
+    "> AWS CDK-style L2 constructs for Terraform/OpenTofu, built on cdktn (CDK Terrain). Class and prop names mostly follow aws-cdk-lib, but the namespaces differ: find a construct below, then look up its API with the command in the next section.",
+    "",
+    "## Look up an API",
+    "",
+    `Run this command instead of reading \`.d.ts\` files. It works offline and prints the constructor, all props including inherited ones, the methods and an example of any class, props interface or enum:`,
+    "",
+    "```sh",
+    `npx ${API_COMMAND} RestApi`,
+    `npx ${API_COMMAND} search "api gateway"`,
+    "```",
+    "",
+    "`--prop <name>` after a type prints the full docs of one prop, and `list <namespace|service>` prints what exists.",
     "",
     "## Importing",
     "",
@@ -274,7 +288,7 @@ export function renderLlmsTxt(options: LlmsTxtOptions): LlmsTxtResult {
     "## More",
     "",
     `- [Differences from AWS CDK](${DIFFERENCES_DOC}): read this first when porting aws-cdk-lib code.`,
-    "- Typings: every construct above names its `.d.ts` file. For the other classes and any other type, search `lib/` for `class <Name>`, `interface <Name>` or `enum <Name>` instead of reading whole directories.",
+    `- Any type that is not listed: \`npx ${API_COMMAND} <Name>\`. The typings file of a construct is only needed for what the command does not print.`,
     "",
   );
 

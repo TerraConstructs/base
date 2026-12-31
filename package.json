@@ -4,6 +4,9 @@
     "type": "git",
     "url": "https://github.com/TerraConstructs/base"
   },
+  "bin": {
+    "terraconstructs-api": "lib/api-cli/main.js"
+  },
   "scripts": {
     "build": "projen build",
     "bump": "projen bump",
@@ -13,6 +16,7 @@
     "compile": "projen compile",
     "default": "projen default",
     "docs:llms": "projen docs:llms",
+    "docs:lookup-data": "projen docs:lookup-data",
     "eject": "projen eject",
     "eslint": "projen eslint",
     "package": "projen package",

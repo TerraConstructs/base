@@ -14,6 +14,8 @@ export interface ServiceAlias {
   readonly namespaces: readonly string[];
   /** Import paths of the values that the alias picks from category namespaces. */
   readonly members: readonly string[];
+  /** Absolute paths of the source files of which the alias exports every type. */
+  readonly typeFiles: readonly string[];
 }
 
 /** A re-export of another source file. */
@@ -113,7 +115,11 @@ export function readServiceAliases(root: string): ServiceAlias[] {
   return reExportsOf(index).flatMap<ServiceAlias>(
     ({ file, namespace, names }) => {
       if (namespace) {
-        const members = reExportsOf(file)
+        const reExports = reExportsOf(file);
+        const typeFiles = reExports
+          .filter((e) => e.typeOnly)
+          .map((e) => e.file);
+        const members = reExports
           .filter((e) => !e.typeOnly)
           .flatMap((e) => {
             if (!e.names) {
@@ -122,7 +128,14 @@ export function readServiceAliases(root: string): ServiceAlias[] {
             const category = categoryOf(file, e.file);
             return e.names.map(({ name }) => `${category}.${name}`);
           });
-        return [{ importPath: `aws.${namespace}`, namespaces: [], members }];
+        return [
+          {
+            importPath: `aws.${namespace}`,
+            namespaces: [],
+            members,
+            typeFiles,
+          },
+        ];
       }
       if (!names) {
         throw new Error(`${index}: every alias needs a name`);
@@ -131,6 +144,7 @@ export function readServiceAliases(root: string): ServiceAlias[] {
         importPath: `aws.${alias}`,
         namespaces: [`${categoryOf(index, file)}.${name}`],
         members: [],
+        typeFiles: [],
       }));
     },
   );
