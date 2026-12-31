@@ -319,13 +319,15 @@ export class BatchSubmitJob extends compute.TaskStateBase {
     // `!== undefined` (not truthiness) so a 0-second value cannot silently vanish
     // from the rendered Parameters (upstream has the truthiness bug; 0 is rejected
     // by the constructor validation above regardless).
-    let timeout: number | undefined = undefined;
+    let timeout: number | string | undefined = undefined;
     if (this.props.timeout !== undefined) {
       timeout = this.props.timeout.toSeconds();
     } else if (this.props.taskTimeout?.seconds !== undefined) {
       timeout = this.props.taskTimeout.seconds;
     } else if (this.props.taskTimeout?.path) {
       timeout = compute.JsonPath.numberAt(this.props.taskTimeout.path);
+    } else if (this.props.taskTimeout?.jsonataExpression) {
+      timeout = this.props.taskTimeout.jsonataExpression;
     }
 
     return {

@@ -879,4 +879,35 @@ describe("BatchSubmitJob synth", () => {
       policyDocuments: synthed.data.aws_iam_policy_document,
     }).toMatchSnapshot();
   });
+
+  test("Task with Timeout.jsonata() renders AttemptDurationSeconds", () => {
+    const app = Testing.app();
+    const synthStack = new AwsStack(app, "JsonataTimeoutStack", {
+      environmentName: "Test",
+      gridUUID: "jsonata-timeout-1",
+      providerConfig: { region: "us-east-1" },
+      gridBackendConfig: { address: "http://localhost:3000" },
+    });
+    const task = BatchSubmitJob.jsonata(synthStack, "Task", {
+      jobDefinitionArn:
+        "arn:aws:batch:us-east-1:123456789012:job-definition/my-job-def",
+      jobName: "JobName",
+      jobQueueArn:
+        "arn:aws:batch:us-east-1:123456789012:job-queue/my-job-queue",
+      taskTimeout: compute.Timeout.jsonata("{% $states.input.timeout %}"),
+    });
+
+    new compute.StateMachine(synthStack, "StateMachine", {
+      definitionBody: compute.DefinitionBody.fromChainable(task),
+    });
+
+    expect(synthStack.resolve(task.toStateJson())).toMatchObject({
+      QueryLanguage: "JSONata",
+      Arguments: {
+        Timeout: {
+          AttemptDurationSeconds: "{% $states.input.timeout %}",
+        },
+      },
+    });
+  });
 });
