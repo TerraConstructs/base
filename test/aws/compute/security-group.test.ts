@@ -154,12 +154,62 @@ describe("security group", () => {
     new SecurityGroup(stack, "SG1", { vpc, allowAllOutbound: false });
 
     // THEN
-    Template.synth(stack).not.toHaveResourceWithProperties(
+    Template.synth(stack).toHaveResourceWithProperties(
       tfSecurityGroup.SecurityGroup,
       {
-        egress: expect.anything(),
+        egress: [],
       },
     );
+  });
+
+  test("emits empty ingress array when inline rules are enabled and none are added", () => {
+    const vpc = new Vpc(stack, "VPC");
+    new SecurityGroup(stack, "SG1", { vpc });
+
+    Template.synth(stack).toHaveResourceWithProperties(
+      tfSecurityGroup.SecurityGroup,
+      {
+        ingress: [],
+      },
+    );
+  });
+
+  test("omits empty inline ingress and egress when disableInlineRules is true", () => {
+    const vpc = new Vpc(stack, "VPC");
+    new SecurityGroup(stack, "SG1", {
+      vpc,
+      allowAllOutbound: false,
+      disableInlineRules: true,
+    });
+
+    const synthesized = JSON.parse(Testing.synth(stack));
+    const groups = Object.values(
+      synthesized.resource.aws_security_group as Record<
+        string,
+        Record<string, unknown>
+      >,
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0].ingress).toBeUndefined();
+    expect(groups[0].egress).toBeUndefined();
+  });
+
+  test("omits inline ingress when only standalone rules exist for non-inlineable peers", () => {
+    const vpc = new Vpc(stack, "VPC");
+    const sg = new SecurityGroup(stack, "SG1", { vpc });
+    const otherSg = new SecurityGroup(stack, "SG2", { vpc });
+    // Peer with canInlineRule = false creates a standalone ingress rule resource
+    sg.addIngressRule(otherSg, Port.tcp(443), "from other sg");
+
+    const synthesized = JSON.parse(Testing.synth(stack));
+    const sg1 = Object.values(
+      synthesized.resource.aws_security_group as Record<
+        string,
+        Record<string, unknown>
+      >,
+    ).find((g) => g.description === "Default/SG1");
+    expect(sg1).toBeDefined();
+    expect(sg1?.ingress).toBeUndefined();
   });
 
   test("bogus outbound rule disappears if another rule is added", () => {
